@@ -1,0 +1,47 @@
+import { verifyToken } from './token.js';
+import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS } from './session.js';
+import { withSecurityHeaders } from './security-headers.js';
+
+const ok = (body, status = 200, type = 'text/html; charset=utf-8') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const HEAD = (title) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Your Flisk Account: who you are on every Flisk site, in one place. Sign in with GitHub."><title>${title}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;background:#0b0b0d;color:#eee}a{color:#22c55e}button{font:inherit;padding:.5rem 1rem;border-radius:.5rem;border:1px solid #333;background:#16161a;color:#eee;cursor:pointer}img{border-radius:50%;vertical-align:middle}li{margin:.25rem 0}</style>`;
+// Where a Flisk Account works today. Edit this list as sites start to take sign-in from login.flisk.si.
+const SITES = [['Chat', 'https://chat.flisk.si/'], ['Grow', 'https://grow.flisk.si/'], ['Learn', 'https://learn.flisk.si/'], ['Analytics', 'https://analytics.flisk.si/']];
+
+function landing(env) {
+  const go = `${env.LOGIN_ORIGIN}/start?return=${encodeURIComponent(`${env.PUBLIC_ORIGIN}/auth`)}`;
+  return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="${esc(go)}"><button>Sign in with GitHub</button></a></p>`;
+}
+function page(s) {
+  const sites = SITES.map(([n, u]) => `<li><a href="${esc(u)}">${esc(n)}</a></li>`).join('');
+  return `${HEAD('Your Flisk Account')}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><h2>Sites</h2><ul>${sites}</ul><h2>What Flisk keeps</h2><p>Your GitHub name and number, nothing else. This page stores no profile, no email and no password. Your session is a signed cookie on this browser.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
+}
+
+export async function handle(req, env, deps = {}) {
+  const fetchImpl = deps.fetch || fetch;
+  const now = deps.now ?? Date.now();
+  const url = new URL(req.url);
+
+  if (url.pathname === '/') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' } });
+    const s = await readSession(env.SESSION_SECRET, req, now);
+    return ok(s ? page(s) : landing(env));
+  }
+  if (url.pathname === '/auth') {
+    if (!env.SESSION_SECRET) return ok(`${HEAD('Flisk Account')}<p>This site is not set up yet.</p>`, 503);
+    const key = await fetchImpl(`${env.LOGIN_ORIGIN}/key`).then((r) => r.text()).catch(() => '');
+    const who = key && (await verifyToken(url.searchParams.get('flisk_token'), key.trim(), env.PUBLIC_ORIGIN, now));
+    if (!who) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/">Try again</a>.</p>`, 400);
+    const h = new Headers({ location: '/', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+    h.append('set-cookie', sessionCookie(await makeSession(env.SESSION_SECRET, who, now), SESSION_SECONDS));
+    return new Response(null, { status: 302, headers: h });
+  }
+  if (url.pathname === '/signout') {
+    if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
+    return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': sessionCookie('', 0), 'cache-control': 'no-store' } });
+  }
+  if (url.pathname === '/robots.txt') return ok('User-agent: *\nDisallow: /\n', 200, 'text/plain');
+  return ok('not found', 404, 'text/plain');
+}
+
+export default { fetch: async (req, env) => withSecurityHeaders(await handle(req, env)) };

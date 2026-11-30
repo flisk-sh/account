@@ -1,0 +1,14 @@
+# account.flisk.si: your Flisk Account page. It has no OAuth app and no database. Sign-in is done by login.flisk.si, which
+# sends the visitor back to /auth with a 60-second signed token; this Worker checks it with login's public key and sets its
+# own signed session cookie. Secret: SESSION_SECRET (any long random string). Deploy by hand: bunx wrangler@4 deploy.
+name = "flisk-account"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+PUBLIC_ORIGIN = "https://account.flisk.si"
+LOGIN_ORIGIN = "https://login.flisk.si"
+
+[[routes]]
+pattern = "account.flisk.si"
+custom_domain = true
