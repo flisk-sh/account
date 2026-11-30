@@ -1,8 +1,10 @@
 import { verifyToken } from './token.js';
 import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS } from './session.js';
+import { BUTTON_JS } from './button.js';
+import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
 
-const ok = (body, status = 200, type = 'text/html; charset=utf-8') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const HEAD = (title) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Your Flisk Account: who you are on every Flisk site, in one place. Sign in with GitHub."><title>${title}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;background:#0b0b0d;color:#eee}a{color:#22c55e}button{font:inherit;padding:.5rem 1rem;border-radius:.5rem;border:1px solid #333;background:#16161a;color:#eee;cursor:pointer}img{border-radius:50%;vertical-align:middle}li{margin:.25rem 0}</style>`;
 // Where a Flisk Account works today. Edit this list as sites start to take sign-in from login.flisk.si.
@@ -10,7 +12,7 @@ const SITES = [['Chat', 'https://chat.flisk.si/'], ['Grow', 'https://grow.flisk.
 
 function landing(env) {
   const go = `${env.LOGIN_ORIGIN}/start?return=${encodeURIComponent(`${env.PUBLIC_ORIGIN}/auth`)}`;
-  return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="${esc(go)}"><button>Sign in with GitHub</button></a></p>`;
+  return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="${esc(go)}"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p>`;
 }
 function page(s) {
   const sites = SITES.map(([n, u]) => `<li><a href="${esc(u)}">${esc(n)}</a></li>`).join('');
@@ -40,6 +42,8 @@ export async function handle(req, env, deps = {}) {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
     return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': sessionCookie('', 0), 'cache-control': 'no-store' } });
   }
+  if (url.pathname === '/button.js') return ok(BUTTON_JS, 200, 'text/javascript; charset=utf-8', 'public, max-age=3600');
+  if (url.pathname === '/docs') return ok(DOCS_HTML, 200, 'text/html; charset=utf-8', 'public, max-age=300');
   if (url.pathname === '/robots.txt') return ok('User-agent: *\nDisallow: /\n', 200, 'text/plain');
   return ok('not found', 404, 'text/plain');
 }

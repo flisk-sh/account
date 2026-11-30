@@ -22,7 +22,7 @@ async function signedIn() {
 describe('Flisk Account', () => {
   test('a visitor sees a sign-in button that goes through login.flisk.si', async () => {
     const html = await (await get('/')).text();
-    expect(html).toContain('Sign in with GitHub');
+    expect(html).toContain('Sign in with Flisk');
     expect(html).toContain(encodeURIComponent('https://account.flisk.si/auth'));
     expect(html).toContain('https://login.flisk.si/start?return=');
   });
@@ -44,7 +44,7 @@ describe('Flisk Account', () => {
   });
   test('a forged cookie shows the sign-in page, not the account', async () => {
     const html = await (await get('/', { headers: { cookie: 'flisk_account=odykyi.4242.9999999999.bad' } })).text();
-    expect(html).toContain('Sign in with GitHub');
+    expect(html).toContain('Sign in with Flisk');
   });
   test('a name in the cookie cannot inject markup', async () => {
     const r = await get('/', { headers: { cookie: 'flisk_account=a<b.1.9999999999.x' } });
@@ -58,5 +58,20 @@ describe('Flisk Account', () => {
   });
   test('not set up without a session secret', async () => {
     expect((await get('/auth?flisk_token=x', {}, { ...env, SESSION_SECRET: '' })).status).toBe(503);
+  });
+});
+
+describe('Sign in with Flisk for other sites', () => {
+  test('button.js is served, cacheable and only links to login.flisk.si', async () => {
+    const r = await get('/button.js');
+    expect(r.headers.get('content-type')).toContain('javascript');
+    expect(r.headers.get('cache-control')).toContain('max-age');
+    const js = await r.text();
+    expect(js).toContain('https://login.flisk.si/start?return=');
+    expect(js).toContain('Sign in with Flisk');
+  });
+  test('the docs page explains registration and checking the token', async () => {
+    const html = await (await get('/docs')).text();
+    for (const w of ['CLIENT_ORIGINS', 'aud', 'login.flisk.si/key', 'data-flisk-signin']) expect(html).toContain(w);
   });
 });
