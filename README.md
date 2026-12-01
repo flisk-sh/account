@@ -11,4 +11,12 @@ It has no OAuth app, no database and no secret from GitHub. Sign-in is done by [
 
 Sign-in is GitHub only for now. Email or passkey sign-in, and an appeal process, are not built and not claimed.
 
-Secret: `SESSION_SECRET` (a long random string, `bunx wrangler@4 secret put SESSION_SECRET`). Deploy by hand: `bun run deploy`. Tests: `bun test`.
+5. Signed-in visitors also see **Your connections** on `/`: the list from `connectors.flisk.si` (`GET /api/connections`), with a Connect button for each OAuth or user-key connector that is not connected yet. This Worker calls connectors server to server with an `fa1` app token (scope `read` and `manage`, valid 120 seconds) and never puts that token in a URL or in a script; the Connect form carries it in a hidden field. Without the secret the section is not shown.
+
+Secrets and variables:
+
+- `SESSION_SECRET` (a long random string, `bunx wrangler@4 secret put SESSION_SECRET`).
+- `CONNECTORS_APP_SECRET`: the shared secret for the `account` app. Set the same value as `account` in `APP_SECRETS` on the connectors Worker (`bunx wrangler@4 secret put CONNECTORS_APP_SECRET`). Optional: unset it and the connections section is hidden.
+- `CONNECTORS_ORIGIN` (optional var, default `https://connectors.flisk.si`).
+
+Deploy by hand: `bun run deploy`. Tests: `bun test`.
