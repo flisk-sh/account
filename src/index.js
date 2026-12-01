@@ -3,6 +3,7 @@ import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS } from
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
+import { connectorsOrigin, listConnections, mintAppToken } from './connectors.js';
 
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -14,9 +15,32 @@ function landing(env) {
   const go = `${env.LOGIN_ORIGIN}/start?return=${encodeURIComponent(`${env.PUBLIC_ORIGIN}/auth`)}`;
   return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="${esc(go)}"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p>`;
 }
-function page(s) {
+// "Your connections": the list comes from connectors.flisk.si, fetched here server side. The app token is used for the
+// call and, for a Connect button, goes into a hidden form field (never into a URL or a script).
+async function connectionsSection(env, s, fetchImpl, now) {
+  const unavailable = '<h2>Your connections</h2><p>Connections are not available right now.</p>';
+  let list;
+  let manage;
+  try {
+    list = await listConnections(env, s.login, fetchImpl, now);
+    manage = await mintAppToken(env.CONNECTORS_APP_SECRET, s.login, ['manage'], now);
+  } catch {
+    return unavailable;
+  }
+  const origin = connectorsOrigin(env);
+  const rows = list.map((c) => {
+    const canConnect = (c.kind === 'oauth' || c.kind === 'user-key') && (c.status === 'not_connected' || c.status === 'needs_reconnect');
+    const button = canConnect
+      ? `<form method="post" action="${esc(`${origin}/connect/${encodeURIComponent(c.name)}/start`)}"><input type="hidden" name="t" value="${esc(manage)}"><input type="hidden" name="return" value="${esc(`${env.PUBLIC_ORIGIN}/`)}"><button>Connect</button></form>`
+      : '';
+    return `<li><b>${esc(c.title)}</b> · ${esc(c.kind)} · ${esc(c.status)} ${button}</li>`;
+  }).join('');
+  return `<h2>Your connections</h2>${list.length ? `<ul>${rows}</ul>` : '<p>No connections yet.</p>'}`;
+}
+
+function page(s, extra = '') {
   const sites = SITES.map(([n, u]) => `<li><a href="${esc(u)}">${esc(n)}</a></li>`).join('');
-  return `${HEAD('Your Flisk Account')}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><h2>Sites</h2><ul>${sites}</ul><h2>What Flisk keeps</h2><p>Your GitHub name and number, nothing else. This page stores no profile, no email and no password. Your session is a signed cookie on this browser.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
+  return `${HEAD('Your Flisk Account')}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><h2>Sites</h2><ul>${sites}</ul>${extra}<h2>What Flisk keeps</h2><p>Your GitHub name and number, nothing else. This page stores no profile, no email and no password. Your session is a signed cookie on this browser.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
 }
 
 export async function handle(req, env, deps = {}) {
@@ -27,7 +51,9 @@ export async function handle(req, env, deps = {}) {
   if (url.pathname === '/') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' } });
     const s = await readSession(env.SESSION_SECRET, req, now);
-    return ok(s ? page(s) : landing(env));
+    if (!s) return ok(landing(env));
+    const connections = env.CONNECTORS_APP_SECRET ? await connectionsSection(env, s, fetchImpl, now) : '';
+    return ok(page(s, connections));
   }
   if (url.pathname === '/auth') {
     if (!env.SESSION_SECRET) return ok(`${HEAD('Flisk Account')}<p>This site is not set up yet.</p>`, 503);
