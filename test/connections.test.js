@@ -69,18 +69,28 @@ describe('My connections on /', () => {
   test('only oauth or user-key connections that are not connected get a Connect form', async () => {
     const { fetchImpl } = stub(json(LIST));
     const { html } = await home(base, fetchImpl);
-    expect(html).toContain('action="https://connectors.flisk.si/connect/github/start"');
-    expect(html).toContain('action="https://connectors.flisk.si/connect/linear/start"');
-    expect(html).toContain('action="https://connectors.flisk.si/connect/openai/start"');
-    expect(html).not.toContain('action="https://connectors.flisk.si/connect/thor/start"');
-    expect(html).not.toContain('action="https://connectors.flisk.si/connect/fleet/start"');
+    expect(html).toContain('action="/connect/github"');
+    expect(html).toContain('action="/connect/linear"');
+    expect(html).toContain('action="/connect/openai"');
+    expect(html).not.toContain('action="/connect/thor"');
+    expect(html).not.toContain('action="/connect/fleet"');
   });
-  test('the connect token sits in a hidden field with scope manage, never in the URL', async () => {
+  test('the home page holds no app token: Connect posts to this Worker', async () => {
     const { fetchImpl } = stub(json(LIST));
     const { html } = await home(base, fetchImpl);
+    expect(html).not.toContain('fa1.');
+    expect(html).not.toContain('name="t"');
+    expect(html).not.toContain('connectors.flisk.si/connect');
+  });
+  test('Connect mints a fresh manage token and renders it in a hidden field, never in the URL', async () => {
+    const { fetchImpl } = stub(json(LIST));
+    const res = await handle(new Request('https://account.flisk.si/connect/linear', { method: 'POST', headers: { cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: NOW });
+    expect(res.status).toBe(200);
+    const html = await res.text();
     const form = /<form method="post" action="([^"]+)">(.*?)<\/form>/.exec(html);
     expect(form).not.toBeNull();
     const [, action, inner] = form;
+    expect(action).toBe('https://connectors.flisk.si/connect/linear/start');
     expect(action).not.toContain('fa1.');
     expect(action).not.toContain('?');
     const hidden = /<input type="hidden" name="t" value="([^"]+)">/.exec(inner);
@@ -90,7 +100,33 @@ describe('My connections on /', () => {
     expect(claims.app).toBe('account');
     expect(claims.login).toBe('odykyi');
     expect(inner).toContain('<input type="hidden" name="return" value="https://account.flisk.si/">');
-    expect(html).not.toContain(`/start?t=`);
+  });
+  test('Connect still works after the home page sat open for 125 seconds (regression: 401 expired)', async () => {
+    const { fetchImpl } = stub(json(LIST));
+    // The page is rendered at NOW; the visitor clicks Connect 125 seconds later.
+    await handle(new Request('https://account.flisk.si/', { headers: { cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: NOW });
+    const later = NOW + 125_000;
+    const res = await handle(new Request('https://account.flisk.si/connect/github', { method: 'POST', headers: { cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: later });
+    expect(res.status).toBe(200);
+    const hidden = /name="t" value="([^"]+)"/.exec(await res.text());
+    expect(hidden).not.toBeNull();
+    const claims = b64uDecode(hidden[1].split('.')[1]);
+    expect(claims.exp).toBeGreaterThan(Math.floor(later / 1000));
+    expect(claims.exp).toBe(Math.floor(later / 1000) + 120);
+  });
+  test('Connect refuses unknown, connected and signed-out cases by going back to /', async () => {
+    const { fetchImpl, calls } = stub(json(LIST));
+    const cookie = await cookieFor();
+    for (const path of ['/connect/nope', '/connect/thor', '/connect/fleet']) {
+      const res = await handle(new Request(`https://account.flisk.si${path}`, { method: 'POST', headers: { cookie } }), base, { fetch: fetchImpl, now: NOW });
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('/');
+    }
+    const signedOut = await handle(new Request('https://account.flisk.si/connect/linear', { method: 'POST' }), base, { fetch: fetchImpl, now: NOW });
+    expect(signedOut.status).toBe(302);
+    const get = await handle(new Request('https://account.flisk.si/connect/linear', { headers: { cookie } }), base, { fetch: fetchImpl, now: NOW });
+    expect(get.status).toBe(405);
+    expect(calls.every((c) => c.url.startsWith('https://connectors.flisk.si/api/connections'))).toBe(true);
   });
   test('nothing is shown and connectors is not called when the secret is unset', async () => {
     const { fetchImpl, calls } = stub(json(LIST));
@@ -131,7 +167,7 @@ describe('My connections on /', () => {
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).toContain('&lt;b&gt;weird&lt;/b&gt;');
     expect(html).not.toContain('<b>weird</b>');
-    expect(html).toContain('action="https://connectors.flisk.si/connect/x%22%3E%3Cscript%3E/start"');
+    expect(html).toContain('action="/connect/x%22%3E%3Cscript%3E"');
   });
 });
 
