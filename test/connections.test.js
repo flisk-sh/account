@@ -134,3 +134,115 @@ describe('My connections on /', () => {
     expect(html).toContain('action="https://connectors.flisk.si/connect/x%22%3E%3Cscript%3E/start"');
   });
 });
+
+// A fetch stub that answers by path: the list and the revoke call can be answered differently.
+function routed({ list = json(LIST), revoke = json({ revoked: 3 }) } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    const u = String(url);
+    if (u === 'https://connectors.flisk.si/api/connections') return list();
+    if (u === 'https://connectors.flisk.si/api/revoke-all') return revoke();
+    return new Response('not-a-real-key');
+  };
+  return { fetchImpl, calls };
+}
+const signedIn = async (login = 'odykyi') => ({ cookie: `flisk_account=${await makeSession('long-secret', { login, id: 4242 }, NOW)}` });
+const post = async (path, { cookie, ...rest } = {}) => new Request(`https://account.flisk.si${path}`, { method: 'POST', headers: cookie ? { cookie } : {}, ...rest });
+
+describe('Disconnect all', () => {
+  test('the home page offers Disconnect all, a form that posts to /disconnect with no token in it', async () => {
+    const { fetchImpl } = routed();
+    const { html } = await home(base, fetchImpl);
+    expect(html).toContain('<form method="post" action="/disconnect"><button>Disconnect all</button></form>');
+    const disconnectForm = /<form method="post" action="\/disconnect">.*?<\/form>/.exec(html)[0];
+    expect(disconnectForm).not.toContain('fa1.');
+    expect(disconnectForm).not.toContain('name="t"');
+  });
+  test('no Disconnect all when the visitor has no connections', async () => {
+    const { fetchImpl } = routed({ list: json({ connections: [] }) });
+    const { html } = await home(base, fetchImpl);
+    expect(html).toContain('No connections yet.');
+    expect(html).not.toContain('Disconnect all');
+  });
+  test('no Disconnect all when connectors cannot answer', async () => {
+    const { fetchImpl } = routed({ list: json({ error: 'boom' }, 500) });
+    const { html } = await home(base, fetchImpl);
+    expect(html).toContain('Connections are not available right now.');
+    expect(html).not.toContain('Disconnect all');
+  });
+  test('the first step only asks: it lists the connections and calls revoke-all for nobody', async () => {
+    const { fetchImpl, calls } = routed();
+    const res = await handle(await post('/disconnect', await signedIn()), base, { fetch: fetchImpl, now: NOW });
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('Disconnect all?');
+    expect(html).toContain('<li>Thor</li>');
+    expect(html).toContain('<form method="post" action="/disconnect/confirm"><button>Yes, disconnect all</button></form>');
+    expect(calls.some((c) => c.url.endsWith('/api/revoke-all'))).toBe(false);
+  });
+  test('the confirmation page escapes connector titles', async () => {
+    const evil = { connections: [{ name: 'x', kind: 'oauth', title: '<img src=x onerror=alert(1)>', status: 'connected', actions: 1 }] };
+    const { fetchImpl } = routed({ list: json(evil) });
+    const html = await (await handle(await post('/disconnect', await signedIn()), base, { fetch: fetchImpl, now: NOW })).text();
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+  test('the confirmation step is POST only, and a signed-out POST goes home without calling connectors', async () => {
+    const { fetchImpl, calls } = routed();
+    expect((await handle(new Request('https://account.flisk.si/disconnect'), base, { fetch: fetchImpl, now: NOW })).status).toBe(405);
+    expect((await handle(new Request('https://account.flisk.si/disconnect/confirm'), base, { fetch: fetchImpl, now: NOW })).status).toBe(405);
+    const r1 = await handle(await post('/disconnect'), base, { fetch: fetchImpl, now: NOW });
+    expect(r1.status).toBe(302);
+    expect(r1.headers.get('location')).toBe('/');
+    const r2 = await handle(await post('/disconnect/confirm'), base, { fetch: fetchImpl, now: NOW });
+    expect(r2.status).toBe(302);
+    expect(calls.length).toBe(0);
+  });
+  test('confirm calls revoke-all once with a manage-only app token, then redirects home with the count', async () => {
+    const { fetchImpl, calls } = routed({ revoke: json({ revoked: 3 }) });
+    const res = await handle(await post('/disconnect/confirm', await signedIn()), base, { fetch: fetchImpl, now: NOW });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/?revoked=3');
+    const revokes = calls.filter((c) => c.url.endsWith('/api/revoke-all'));
+    expect(revokes.length).toBe(1);
+    expect(revokes[0].url).toBe('https://connectors.flisk.si/api/revoke-all');
+    expect(revokes[0].init.method).toBe('POST');
+    expect(revokes[0].init.body).toBeUndefined();
+    const token = revokes[0].init.headers.authorization.replace(/^App /, '');
+    expect(token).toMatch(/^fa1\./);
+    expect(b64uDecode(token.split('.')[1])).toEqual({ app: 'account', login: 'odykyi', exp: Math.floor(NOW / 1000) + 120, scopes: ['manage'] });
+    expect(res.headers.get('location')).not.toContain('fa1.');
+  });
+  test('when connectors fails the visitor sees a retry page and no success notice', async () => {
+    const { fetchImpl } = routed({ revoke: json({ error: 'boom' }, 500) });
+    const res = await handle(await post('/disconnect/confirm', await signedIn()), base, { fetch: fetchImpl, now: NOW });
+    expect(res.status).toBe(502);
+    const html = await res.text();
+    expect(html).toContain('Could not disconnect.');
+    expect(html).not.toContain('revoked=');
+  });
+  test('a revoke answer without a count is a failure, not a success', async () => {
+    const { fetchImpl } = routed({ revoke: json({ ok: true }) });
+    const res = await handle(await post('/disconnect/confirm', await signedIn()), base, { fetch: fetchImpl, now: NOW });
+    expect(res.status).toBe(502);
+  });
+  test('the home page shows the count after a disconnect, and ignores anything that is not a plain number', async () => {
+    const { fetchImpl } = routed();
+    const cookie = (await signedIn()).cookie;
+    const shown = await (await handle(new Request('https://account.flisk.si/?revoked=3', { headers: { cookie } }), base, { fetch: fetchImpl, now: NOW })).text();
+    expect(shown).toContain('Disconnected 3 connections.');
+    const one = await (await handle(new Request('https://account.flisk.si/?revoked=1', { headers: { cookie } }), base, { fetch: fetchImpl, now: NOW })).text();
+    expect(one).toContain('Disconnected 1 connection.');
+    const bad = await (await handle(new Request('https://account.flisk.si/?revoked=%3Cscript%3E', { headers: { cookie } }), base, { fetch: fetchImpl, now: NOW })).text();
+    expect(bad).not.toContain('Disconnected');
+    expect(bad).not.toContain('<script>');
+  });
+  test('without the secret the disconnect routes answer 503 and call nothing', async () => {
+    const { fetchImpl, calls } = routed();
+    const env = { ...base, CONNECTORS_APP_SECRET: undefined };
+    const res = await handle(await post('/disconnect/confirm', await signedIn()), env, { fetch: fetchImpl, now: NOW });
+    expect(res.status).toBe(503);
+    expect(calls.length).toBe(0);
+  });
+});

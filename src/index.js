@@ -3,7 +3,7 @@ import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS } from
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
-import { connectorsOrigin, listConnections, mintAppToken } from './connectors.js';
+import { connectorsOrigin, listConnections, mintAppToken, revokeAllConnections } from './connectors.js';
 
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -35,7 +35,15 @@ async function connectionsSection(env, s, fetchImpl, now) {
       : '';
     return `<li><b>${esc(c.title)}</b> · ${esc(c.kind)} · ${esc(c.status)} ${button}</li>`;
   }).join('');
-  return `<h2>Your connections</h2>${list.length ? `<ul>${rows}</ul>` : '<p>No connections yet.</p>'}`;
+  // "Disconnect all" posts to this Worker, which asks for a confirmation before it calls connectors.
+  const disconnect = list.length ? `<form method="post" action="/disconnect"><button>Disconnect all</button></form>` : '';
+  return `<h2>Your connections</h2>${list.length ? `<ul>${rows}</ul>${disconnect}` : '<p>No connections yet.</p>'}`;
+}
+
+// The confirmation step before "Disconnect all": the list of what goes, and the one button that does it.
+function confirmPage(list) {
+  const names = list.map((c) => `<li>${esc(c.title)}</li>`).join('');
+  return `${HEAD('Disconnect all · Flisk Account')}<h1>Disconnect all?</h1><p>Flisk will revoke every connection it holds for you. Connectors stop working on every Flisk site until you connect them again.</p>${names ? `<ul>${names}</ul>` : '<p>You have no connections.</p>'}<form method="post" action="/disconnect/confirm"><button>Yes, disconnect all</button></form><p><a href="/">Cancel</a></p>`;
 }
 
 function page(s, extra = '') {
@@ -53,7 +61,29 @@ export async function handle(req, env, deps = {}) {
     const s = await readSession(env.SESSION_SECRET, req, now);
     if (!s) return ok(landing(env));
     const connections = env.CONNECTORS_APP_SECRET ? await connectionsSection(env, s, fetchImpl, now) : '';
-    return ok(page(s, connections));
+    // After "Disconnect all" the redirect carries only the count, and only a plain number is shown.
+    const revoked = url.searchParams.get('revoked');
+    const notice = /^\d{1,4}$/.test(revoked ?? '') ? `<p>Disconnected ${Number(revoked)} connection${Number(revoked) === 1 ? '' : 's'}.</p>` : '';
+    return ok(page(s, notice + connections));
+  }
+  if (url.pathname === '/disconnect' || url.pathname === '/disconnect/confirm') {
+    if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
+    const s = await readSession(env.SESSION_SECRET, req, now);
+    if (!s) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
+    if (!env.CONNECTORS_APP_SECRET) return ok(`${HEAD('Flisk Account')}<p>Connections are not set up here.</p>`, 503);
+    if (url.pathname === '/disconnect') {
+      try {
+        return ok(confirmPage(await listConnections(env, s.login, fetchImpl, now)));
+      } catch {
+        return ok(`${HEAD('Flisk Account')}<p>Connections are not available right now. <a href="/">Back to your account</a>.</p>`, 503);
+      }
+    }
+    try {
+      const revoked = await revokeAllConnections(env, s.login, fetchImpl, now);
+      return new Response(null, { status: 303, headers: { location: `/?revoked=${Math.min(Math.max(0, Math.trunc(revoked)), 9999)}`, 'cache-control': 'no-store' } });
+    } catch {
+      return ok(`${HEAD('Flisk Account')}<p>Could not disconnect. <a href="/">Back to your account</a> and try again.</p>`, 502);
+    }
   }
   if (url.pathname === '/auth') {
     if (!env.SESSION_SECRET) return ok(`${HEAD('Flisk Account')}<p>This site is not set up yet.</p>`, 503);
