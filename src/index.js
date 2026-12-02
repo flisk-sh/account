@@ -36,9 +36,13 @@ async function connectionsSection(env, s, fetchImpl, now) {
     return `<li><b>${esc(c.title)}</b> · ${esc(c.kind)} · ${esc(c.status)} ${button}</li>`;
   }).join('');
   // "Disconnect all" posts to this Worker, which asks for a confirmation before it calls connectors.
-  const disconnect = list.length ? `<form method="post" action="/disconnect"><button>Disconnect all</button></form>` : '';
+  const connected = list.filter(isConnected).length;
+  const disconnect = connected ? `<form method="post" action="/disconnect"><button>Disconnect all</button></form>` : '';
   return `<h2>Your connections</h2>${list.length ? `<ul>${rows}</ul>${disconnect}` : '<p>No connections yet.</p>'}`;
 }
+
+// Only a connection the visitor really has counts: not_connected and available entries are catalog rows, not connections.
+const isConnected = (c) => c.status === 'connected' || c.status === 'needs_reconnect';
 
 // The confirmation step before "Disconnect all": the list of what goes, and the one button that does it.
 function confirmPage(list) {
@@ -73,7 +77,7 @@ export async function handle(req, env, deps = {}) {
     if (!env.CONNECTORS_APP_SECRET) return ok(`${HEAD('Flisk Account')}<p>Connections are not set up here.</p>`, 503);
     if (url.pathname === '/disconnect') {
       try {
-        return ok(confirmPage(await listConnections(env, s.login, fetchImpl, now)));
+        return ok(confirmPage((await listConnections(env, s.login, fetchImpl, now)).filter(isConnected)));
       } catch {
         return ok(`${HEAD('Flisk Account')}<p>Connections are not available right now. <a href="/">Back to your account</a>.</p>`, 503);
       }
