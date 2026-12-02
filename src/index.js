@@ -15,30 +15,35 @@ function landing(env) {
   const go = `${env.LOGIN_ORIGIN}/start?return=${encodeURIComponent(`${env.PUBLIC_ORIGIN}/auth`)}`;
   return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="${esc(go)}"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p>`;
 }
-// "Your connections": the list comes from connectors.flisk.si, fetched here server side. The app token is used for the
-// call and, for a Connect button, goes into a hidden form field (never into a URL or a script).
+// "Your connections": the list comes from connectors.flisk.si, fetched here server side. The page never holds an app
+// token: a token lives 120 seconds, and a page can sit open longer. The Connect button posts to /connect/<name> here, and
+// that route mints a fresh token at click time (see connectPage).
 async function connectionsSection(env, s, fetchImpl, now) {
   const unavailable = '<h2>Your connections</h2><p>Connections are not available right now.</p>';
   let list;
-  let manage;
   try {
     list = await listConnections(env, s.login, fetchImpl, now);
-    manage = await mintAppToken(env.CONNECTORS_APP_SECRET, s.login, ['manage'], now);
   } catch {
     return unavailable;
   }
-  const origin = connectorsOrigin(env);
   const rows = list.map((c) => {
-    const canConnect = (c.kind === 'oauth' || c.kind === 'user-key') && (c.status === 'not_connected' || c.status === 'needs_reconnect');
-    const button = canConnect
-      ? `<form method="post" action="${esc(`${origin}/connect/${encodeURIComponent(c.name)}/start`)}"><input type="hidden" name="t" value="${esc(manage)}"><input type="hidden" name="return" value="${esc(`${env.PUBLIC_ORIGIN}/`)}"><button>Connect</button></form>`
-      : '';
+    const button = canConnect(c) ? `<form method="post" action="${esc(`/connect/${encodeURIComponent(c.name)}`)}"><button>Connect</button></form>` : '';
     return `<li><b>${esc(c.title)}</b> · ${esc(c.kind)} · ${esc(c.status)} ${button}</li>`;
   }).join('');
   // "Disconnect all" posts to this Worker, which asks for a confirmation before it calls connectors.
   const connected = list.filter(isConnected).length;
   const disconnect = connected ? `<form method="post" action="/disconnect"><button>Disconnect all</button></form>` : '';
   return `<h2>Your connections</h2>${list.length ? `<ul>${rows}</ul>${disconnect}` : '<p>No connections yet.</p>'}`;
+}
+
+// A connection the visitor can start from this page: an OAuth or user-key one that is not connected yet.
+const canConnect = (c) => (c.kind === 'oauth' || c.kind === 'user-key') && (c.status === 'not_connected' || c.status === 'needs_reconnect');
+
+// The short page after Connect: a fresh manage token in a hidden field, minted when the visitor clicked, so it is good
+// for its full 120 seconds. Still no script and no token in a URL.
+function connectPage(env, c, token) {
+  const origin = connectorsOrigin(env);
+  return `${HEAD('Connect · Flisk Account')}<h1>Connect ${esc(c.title)}</h1><p>Flisk sends you to ${esc(c.title)} to approve the connection. If this page says the link expired, go back to your account and press Connect again.</p><form method="post" action="${esc(`${origin}/connect/${encodeURIComponent(c.name)}/start`)}"><input type="hidden" name="t" value="${esc(token)}"><input type="hidden" name="return" value="${esc(`${env.PUBLIC_ORIGIN}/`)}"><button>Continue to ${esc(c.title)}</button></form><p><a href="/">Cancel</a></p>`;
 }
 
 // Only a connection the visitor really has counts: not_connected and available entries are catalog rows, not connections.
@@ -69,6 +74,27 @@ export async function handle(req, env, deps = {}) {
     const revoked = url.searchParams.get('revoked');
     const notice = /^\d{1,4}$/.test(revoked ?? '') ? `<p>Disconnected ${Number(revoked)} connection${Number(revoked) === 1 ? '' : 's'}.</p>` : '';
     return ok(page(s, notice + connections));
+  }
+  if (url.pathname.startsWith('/connect/')) {
+    if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
+    const s = await readSession(env.SESSION_SECRET, req, now);
+    if (!s) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
+    if (!env.CONNECTORS_APP_SECRET) return ok(`${HEAD('Flisk Account')}<p>Connections are not set up here.</p>`, 503);
+    let name;
+    try {
+      name = decodeURIComponent(url.pathname.slice('/connect/'.length));
+    } catch {
+      return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
+    }
+    let list;
+    try {
+      list = await listConnections(env, s.login, fetchImpl, now);
+    } catch {
+      return ok(`${HEAD('Flisk Account')}<p>Connections are not available right now. <a href="/">Back to your account</a>.</p>`, 503);
+    }
+    const c = list.find((x) => x.name === name);
+    if (!c || !canConnect(c)) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
+    return ok(connectPage(env, c, await mintAppToken(env.CONNECTORS_APP_SECRET, s.login, ['manage'], now)));
   }
   if (url.pathname === '/disconnect' || url.pathname === '/disconnect/confirm') {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
