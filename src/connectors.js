@@ -39,3 +39,19 @@ export async function listConnections(env, login, fetchImpl = fetch, now = Date.
     actions: Number(c.actions) || 0,
   }));
 }
+
+// Revokes every grant of the visitor (POST /api/revoke-all, scope manage). Returns how many grants were revoked.
+// Throws when connectors cannot answer; nothing is revoked then as far as this Worker knows.
+export async function revokeAllConnections(env, login, fetchImpl = fetch, now = Date.now()) {
+  const token = await mintAppToken(env.CONNECTORS_APP_SECRET, login, ['manage'], now);
+  const res = await fetchImpl(`${connectorsOrigin(env)}/api/revoke-all`, {
+    method: 'POST',
+    headers: { authorization: `App ${token}`, accept: 'application/json' },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`connectors answered ${res.status}`);
+  const data = await res.json();
+  if (!data || typeof data.revoked !== 'number') throw new Error('connectors answered without a count');
+  return data.revoked;
+}

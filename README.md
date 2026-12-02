@@ -13,6 +13,8 @@ Sign-in is GitHub only for now. Email or passkey sign-in, and an appeal process,
 
 5. Signed-in visitors also see **Your connections** on `/`: the list from `connectors.flisk.si` (`GET /api/connections`), with a Connect button for each OAuth or user-key connector that is not connected yet. This Worker calls connectors server to server with an `fa1` app token (scope `read` and `manage`, valid 120 seconds) and never puts that token in a URL or in a script; the Connect form carries it in a hidden field. Without the secret the section is not shown.
 
+6. **Disconnect all** (under the list, when there are connections) is two steps. `POST /disconnect` checks the session and lists what goes, with a confirmation button and no change yet. `POST /disconnect/confirm` then calls connectors `POST /api/revoke-all` with a fresh `fa1` token (scope `manage` only, no body) and redirects to `/?revoked=N`, which shows the count. A failure shows a retry page (502). Both steps need the session cookie; signed out they redirect to `/`.
+
 Secrets and variables:
 
 - `SESSION_SECRET` (a long random string, `bunx wrangler@4 secret put SESSION_SECRET`).
