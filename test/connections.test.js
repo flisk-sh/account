@@ -181,6 +181,36 @@ describe('Disconnect all', () => {
     expect(html).toContain('<form method="post" action="/disconnect/confirm"><button>Yes, disconnect all</button></form>');
     expect(calls.some((c) => c.url.endsWith('/api/revoke-all'))).toBe(false);
   });
+  test('no Disconnect all and an empty confirmation when every connector is not_connected or available', async () => {
+    const none = { connections: [
+      { name: 'linear', kind: 'oauth', title: 'Linear', status: 'not_connected', actions: 0 },
+      { name: 'openai', kind: 'user-key', title: 'OpenAI', status: 'not_connected', actions: 0 },
+      { name: 'maps', kind: 'platform', title: 'Maps', status: 'available', actions: 0 },
+      { name: 'citable', kind: 'platform', title: 'Citable', status: 'available', actions: 0 },
+    ] };
+    const { fetchImpl } = routed({ list: json(none) });
+    const { html } = await home(base, fetchImpl);
+    expect(html).not.toContain('Disconnect all');
+    const { fetchImpl: f2 } = routed({ list: json(none) });
+    const confirm = await (await handle(await post('/disconnect', await signedIn()), base, { fetch: f2, now: NOW })).text();
+    expect(confirm).toContain('You have no connections.');
+    expect(confirm).not.toContain('Maps');
+    expect(confirm).not.toContain('Citable');
+  });
+  test('the confirmation lists only connected and needs_reconnect connections', async () => {
+    const mixed = { connections: [
+      { name: 'thor', kind: 'oauth', title: 'Thor', status: 'connected', actions: 1 },
+      { name: 'linear', kind: 'oauth', title: 'Linear', status: 'not_connected', actions: 0 },
+      { name: 'github', kind: 'oauth', title: 'GitHub', status: 'needs_reconnect', actions: 1 },
+      { name: 'maps', kind: 'platform', title: 'Maps', status: 'available', actions: 0 },
+    ] };
+    const { fetchImpl } = routed({ list: json(mixed) });
+    const confirm = await (await handle(await post('/disconnect', await signedIn()), base, { fetch: fetchImpl, now: NOW })).text();
+    expect(confirm).toContain('<li>Thor</li>');
+    expect(confirm).toContain('<li>GitHub</li>');
+    expect(confirm).not.toContain('Linear');
+    expect(confirm).not.toContain('Maps');
+  });
   test('the confirmation page escapes connector titles', async () => {
     const evil = { connections: [{ name: 'x', kind: 'oauth', title: '<img src=x onerror=alert(1)>', status: 'connected', actions: 1 }] };
     const { fetchImpl } = routed({ list: json(evil) });
