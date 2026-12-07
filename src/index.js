@@ -1,5 +1,5 @@
 import { verifyToken } from './token.js';
-import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS } from './session.js';
+import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS, STATE_COOKIE, stateCookie } from './session.js';
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
@@ -12,8 +12,7 @@ const HEAD = (title) => `<!doctype html><html lang="en"><meta charset="utf-8"><m
 const SITES = [['Chat', 'https://chat.flisk.si/'], ['Grow', 'https://grow.flisk.si/'], ['Learn', 'https://learn.flisk.si/'], ['Analytics', 'https://analytics.flisk.si/']];
 
 function landing(env) {
-  const go = `${env.LOGIN_ORIGIN}/start?return=${encodeURIComponent(`${env.PUBLIC_ORIGIN}/auth`)}`;
-  return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="${esc(go)}"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p>`;
+  return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="/signin"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p>`;
 }
 // "Your connections": the list comes from connectors.flisk.si, fetched here server side. The page never holds an app
 // token: a token lives 120 seconds, and a page can sit open longer. The Connect button posts to /connect/<name> here, and
@@ -115,13 +114,23 @@ export async function handle(req, env, deps = {}) {
       return ok(`${HEAD('Flisk Account')}<p>Could not disconnect. <a href="/">Back to your account</a> and try again.</p>`, 502);
     }
   }
+  if (url.pathname === '/signin') {
+    const state = crypto.randomUUID();
+    const back = new URL('/auth', env.PUBLIC_ORIGIN);
+    back.searchParams.set('s', state);
+    const location = `${env.LOGIN_ORIGIN}/start?return=${encodeURIComponent(back.href)}`;
+    return new Response(null, { status: 302, headers: { location, 'set-cookie': stateCookie(state, 600), 'cache-control': 'no-store' } });
+  }
   if (url.pathname === '/auth') {
     if (!env.SESSION_SECRET) return ok(`${HEAD('Flisk Account')}<p>This site is not set up yet.</p>`, 503);
+    const started = new RegExp(`(?:^|;\\s*)${STATE_COOKIE}=([^;]+)`).exec(req.headers.get('cookie') || '')?.[1];
+    if (!started || url.searchParams.get('s') !== started) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/signin">Try again</a>.</p>`, 400);
     const key = await fetchImpl(`${env.LOGIN_ORIGIN}/key`).then((r) => r.text()).catch(() => '');
     const who = key && (await verifyToken(url.searchParams.get('flisk_token'), key.trim(), env.PUBLIC_ORIGIN, now));
-    if (!who) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/">Try again</a>.</p>`, 400);
+    if (!who) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/signin">Try again</a>.</p>`, 400);
     const h = new Headers({ location: '/', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
     h.append('set-cookie', sessionCookie(await makeSession(env.SESSION_SECRET, who, now), SESSION_SECONDS));
+    h.append('set-cookie', stateCookie('', 0));
     return new Response(null, { status: 302, headers: h });
   }
   if (url.pathname === '/signout') {

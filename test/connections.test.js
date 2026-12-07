@@ -28,7 +28,7 @@ function stub(answer) {
   return { fetchImpl, calls };
 }
 const json = (body, status = 200) => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const cookieFor = async (login = 'odykyi') => `flisk_account=${await makeSession('long-secret', { login, id: 4242 }, NOW)}`;
+const cookieFor = async (login = 'odykyi') => `__Host-flisk_account=${await makeSession('long-secret', { login, id: 4242 }, NOW)}`;
 async function home(env, fetchImpl) {
   const cookie = await cookieFor();
   const res = await handle(new Request('https://account.flisk.si/', { headers: { cookie } }), env, { fetch: fetchImpl, now: NOW });
@@ -183,7 +183,7 @@ function routed({ list = json(LIST), revoke = json({ revoked: 3 }) } = {}) {
   };
   return { fetchImpl, calls };
 }
-const signedIn = async (login = 'odykyi') => ({ cookie: `flisk_account=${await makeSession('long-secret', { login, id: 4242 }, NOW)}` });
+const signedIn = async (login = 'odykyi') => ({ cookie: `__Host-flisk_account=${await makeSession('long-secret', { login, id: 4242 }, NOW)}` });
 const post = async (path, { cookie, ...rest } = {}) => new Request(`https://account.flisk.si${path}`, { method: 'POST', headers: cookie ? { cookie } : {}, ...rest });
 
 describe('Disconnect all', () => {

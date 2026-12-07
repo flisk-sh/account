@@ -14,8 +14,10 @@ beforeAll(async () => {
 });
 const loginKey = async () => new Response(pub);
 const get = (path, init = {}, e = env) => handle(new Request('https://account.flisk.si' + path, init), e, { fetch: loginKey });
+// /auth finishes only a sign-in this browser started: the state in the URL and in its cookie.
+const auth = (query = '', init = {}, e = env) => get('/auth?s=st' + query, { ...init, headers: { cookie: '__Host-flisk_account_state=st' } }, e);
 async function signedIn() {
-  const r = await get('/auth?flisk_token=' + (await token('https://account.flisk.si')));
+  const r = await auth('&flisk_token=' + (await token('https://account.flisk.si')));
   return r.headers.get('set-cookie').split(';')[0];
 }
 
@@ -23,11 +25,12 @@ describe('Flisk Account', () => {
   test('a visitor sees a sign-in button that goes through login.flisk.si', async () => {
     const html = await (await get('/')).text();
     expect(html).toContain('Sign in with Flisk');
-    expect(html).toContain(encodeURIComponent('https://account.flisk.si/auth'));
-    expect(html).toContain('https://login.flisk.si/start?return=');
+    expect(html).toContain('href="/signin"');
+    const to = (await get('/signin')).headers.get('location');
+    expect(to).toContain(`https://login.flisk.si/start?return=${encodeURIComponent('https://account.flisk.si/auth')}`);
   });
   test('a good token starts a session and the page shows the name', async () => {
-    const r = await get('/auth?flisk_token=' + (await token('https://account.flisk.si')));
+    const r = await auth('&flisk_token=' + (await token('https://account.flisk.si')));
     expect(r.status).toBe(302);
     expect(r.headers.get('location')).toBe('/');
     expect(r.headers.get('set-cookie')).toMatch(/HttpOnly; Secure; SameSite=Lax/);
@@ -36,18 +39,18 @@ describe('Flisk Account', () => {
     expect(html).toContain('odykyi');
   });
   test('a token made for another site is refused', async () => {
-    expect((await get('/auth?flisk_token=' + (await token('https://chat.flisk.si')))).status).toBe(400);
+    expect((await auth('&flisk_token=' + (await token('https://chat.flisk.si')))).status).toBe(400);
   });
   test('an expired or missing token is refused', async () => {
-    expect((await get('/auth?flisk_token=' + (await token('https://account.flisk.si', {}, Date.now() - 3600_000)))).status).toBe(400);
-    expect((await get('/auth')).status).toBe(400);
+    expect((await auth('&flisk_token=' + (await token('https://account.flisk.si', {}, Date.now() - 3600_000)))).status).toBe(400);
+    expect((await auth()).status).toBe(400);
   });
   test('a forged cookie shows the sign-in page, not the account', async () => {
-    const html = await (await get('/', { headers: { cookie: 'flisk_account=odykyi.4242.9999999999.bad' } })).text();
+    const html = await (await get('/', { headers: { cookie: '__Host-flisk_account=odykyi.4242.9999999999.bad' } })).text();
     expect(html).toContain('Sign in with Flisk');
   });
   test('a name in the cookie cannot inject markup', async () => {
-    const r = await get('/', { headers: { cookie: 'flisk_account=a<b.1.9999999999.x' } });
+    const r = await get('/', { headers: { cookie: '__Host-flisk_account=a<b.1.9999999999.x' } });
     expect(await r.text()).not.toContain('Your Flisk Account</h1>');
   });
   test('sign out clears the cookie and only works by POST', async () => {
@@ -57,7 +60,7 @@ describe('Flisk Account', () => {
     expect(r.headers.get('set-cookie')).toContain('Max-Age=0');
   });
   test('not set up without a session secret', async () => {
-    expect((await get('/auth?flisk_token=x', {}, { ...env, SESSION_SECRET: '' })).status).toBe(503);
+    expect((await auth('&flisk_token=x', {}, { ...env, SESSION_SECRET: '' })).status).toBe(503);
   });
 });
 
