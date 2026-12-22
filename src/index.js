@@ -3,6 +3,7 @@ import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS, STATE
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
+import { yourDataPage } from './your-data.js';
 import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listConnections, listWaiting, mintAppToken, revokeAllConnections } from './connectors.js';
 
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
@@ -12,7 +13,7 @@ const HEAD = (title) => `<!doctype html><html lang="en"><meta charset="utf-8"><m
 const SITES = [['Chat', 'https://chat.flisk.si/'], ['Grow', 'https://grow.flisk.si/'], ['Learn', 'https://learn.flisk.si/'], ['Analytics', 'https://analytics.flisk.si/']];
 
 function landing(env) {
-  return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="/signin"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p>`;
+  return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="/signin"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p><p><a href="/your-data">Your data: get a copy or delete it</a></p>`;
 }
 // "Your connections": the list comes from connectors.flisk.si, fetched here server side. The page never holds an app
 // token: a token lives 120 seconds, and a page can sit open longer. The Connect button posts to /connect/<name> here, and
@@ -89,7 +90,7 @@ function confirmPage(list) {
 
 function page(s, extra = '') {
   const sites = SITES.map(([n, u]) => `<li><a href="${esc(u)}">${esc(n)}</a></li>`).join('');
-  return `${HEAD('Your Flisk Account')}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><h2>Sites</h2><ul>${sites}</ul>${extra}<h2>What Flisk keeps</h2><p>Your GitHub name and number, nothing else. This page stores no profile, no email and no password. Your session is a signed cookie on this browser.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
+  return `${HEAD('Your Flisk Account')}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><h2>Sites</h2><ul>${sites}</ul>${extra}<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
 }
 
 export async function handle(req, env, deps = {}) {
@@ -196,6 +197,7 @@ export async function handle(req, env, deps = {}) {
   }
   if (url.pathname === '/button.js') return ok(BUTTON_JS, 200, 'text/javascript; charset=utf-8', 'public, max-age=3600');
   if (url.pathname === '/docs') return ok(DOCS_HTML, 200, 'text/html; charset=utf-8', 'public, max-age=300');
+  if (url.pathname === '/your-data') return ok(yourDataPage(HEAD, esc), 200, 'text/html; charset=utf-8', 'public, max-age=300');
   if (url.pathname === '/robots.txt') return ok('User-agent: *\nDisallow: /\n', 200, 'text/plain');
   return ok('not found', 404, 'text/plain');
 }

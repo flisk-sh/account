@@ -17,6 +17,8 @@ Sign-in is GitHub only for now. Email or passkey sign-in, and an appeal process,
 
 7. **Agents and waiting changes** (connectors ADR 0128). `/` lists the outside agents the visitor signed in on `connectors.flisk.si` (name, connectors ticked, when last used, calls today, what they did in the last 30 days without arguments) with a Disconnect button each; `POST /agents/disconnect` calls `POST /api/agents/disconnect` with a `manage` token. `/waiting` lists the changes an agent asked for (`GET /api/pending`, scope `approve`) and `POST /waiting/approve` approves one (`POST /api/pending/<id>/approve`) with an `approve` token minted at click time. A change expires 10 minutes after it was asked for. Disconnect all also ends every agent.
 
+8. **Your data** (connectors ADR 0136, step 1). `/your-data` lists which services keep something and links to a GitHub issue to ask for a copy or a deletion. How to answer one: [docs/your-data-runbook.md](docs/your-data-runbook.md).
+
 Secrets and variables:
 
 - `SESSION_SECRET` (a long random string, `bunx wrangler@4 secret put SESSION_SECRET`).

@@ -1,0 +1,47 @@
+# When a person asks for their data, or for its deletion
+
+By hand, until the page of [connectors ADR 0136](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0136-download-and-delete-my-data.md) covers every service. Requests arrive as issues in this repository, from the links on `account.flisk.si/your-data`. Answer within one month.
+
+## 1. Know who asks
+
+- The author of the issue is the person. Note the author's **GitHub id** (`https://api.github.com/users/<name>`), not only the name.
+- A GitHub name can pass to someone else. Look at `created_at` in that same answer: rows older than the GitHub account belong to an earlier owner of the name. Do not send or delete them.
+- The issue is public. Never write in it what a service keeps, not even that it keeps something. Agree on a private way first.
+
+## 2. Go through every service
+
+| Service | Finds a person by | Where |
+| --- | --- | --- |
+| platform | GitHub id | one Durable Object for each person. The person can press "Delete my data" |
+| ship | name | `projects`, `user_keys`, `short_names` |
+| fleet | name | `fleet_keys`, `fleet_pods`, `fleet_calls`, `fleet_limits`, `fleet_provider_keys`, `fleet_prefs` |
+| connectors | name | `grants`, `pending`, `fleet_pods`, `auto_repos`, `agent_connections` |
+| chat | name | `sites`, `videos`, `images`, `ai_settings`, `github_tokens`, `linear_tokens`, `connector_grants`, `pods`, `user_days` |
+| host | name | `host_keys`, `host_provider_keys`, `host_hosts` |
+| analytics | name (`owner`) | `sites`, `tokens`, `owner_marks`, `hidden_visits`, and the visits of those sites |
+| inference | not checked yet | `users`, `keys`, `provider_keys`, `key_days`, and more tables that count use |
+| grow | GitHub id (`gh_<id>`) | `users`, `sites`, `plans`, `listings`, `leads`, `feedback`, and the tables of each site |
+| founder | its own user row | `users`, `businesses`, and the tables of each business. It has an export for each business |
+| jobs | GitHub id (`gh_<id>`) | `agents`, `jobs`, `events` |
+| voto | its own account row | `account`, `listing`, and the tables of each listing |
+
+`login`, `account` and `learn` keep nothing about a person on a server. Read the schema of each service again before you start: this table is from 2026-12-22.
+
+## 3. A copy
+
+Send what each service has, as JSON. **Never send a secret**: say that a key exists and when it was added.
+
+## 4. A deletion
+
+In this order, for each service:
+
+1. Stop what runs or costs money: computers, deploys. If this fails, stop here and fix it.
+2. Take back the access given to Flisk at other companies, where they offer a way.
+3. Take public pages offline.
+4. Delete the rows.
+
+There is no undo, so send the copy first if the person wants one.
+
+## 5. Answer
+
+Say which services are done and which are not. Never "all deleted" when one is not. Say what stays: public names on Ship are held for 30 days, the history of pages published through GitHub is public, and provider backups expire later. Then close the issue.
