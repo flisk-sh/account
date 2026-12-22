@@ -13,6 +13,7 @@ export const KEEPERS = [
   ['Host', 'your computers and keys'],
   ['Inference', 'your keys and how much you used'],
   ['Jobs', 'your agents and jobs'],
+  ['Login', 'your Flisk user: your GitHub name and number, and the day you last signed in'],
   ['Platform', 'your projects'],
   ['Ship', 'your projects, their addresses, and your keys'],
   ['Voto', 'your account and your listings'],
