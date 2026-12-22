@@ -3,7 +3,8 @@ import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS, STATE
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
-import { yourDataPage } from './your-data.js';
+import { BY_HAND, partPage, yourDataPage } from './your-data.js';
+import { askCopy, canAsk, copyFile } from './person-data.js';
 import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listConnections, listWaiting, mintAppToken, revokeAllConnections } from './connectors.js';
 
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
@@ -201,7 +202,22 @@ export async function handle(req, env, deps = {}) {
   }
   if (url.pathname === '/button.js') return ok(BUTTON_JS, 200, 'text/javascript; charset=utf-8', 'public, max-age=3600');
   if (url.pathname === '/docs') return ok(DOCS_HTML, 200, 'text/html; charset=utf-8', 'public, max-age=300');
-  if (url.pathname === '/your-data') return ok(yourDataPage(HEAD, esc), 200, 'text/html; charset=utf-8', 'public, max-age=300');
+  // Never cached: the page is different for a signed-in person.
+  if (url.pathname === '/your-data') {
+    const s = canAsk(env) ? await readSession(env.SESSION_SECRET, req, now) : null;
+    return ok(yourDataPage(HEAD, esc, canAsk(env) ? (s ? 'ready' : 'signin') : null));
+  }
+  if (url.pathname === '/your-data/download') {
+    if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
+    const s = canAsk(env) ? await readSession(env.SESSION_SECRET, req, now) : null;
+    if (!s) return new Response(null, { status: 303, headers: { location: '/your-data', 'cache-control': 'no-store' } });
+    const part = (await req.formData().catch(() => new FormData())).get('part') === '1';
+    const copy = await askCopy(env, s, fetchImpl, now);
+    if (!copy.got.length || (copy.missing.length && !part)) return ok(partPage(HEAD, copy), 502);
+    return new Response(copyFile(s, copy, BY_HAND, now), {
+      headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="flisk-data-${new Date(now).toISOString().slice(0, 10)}.json"`, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' },
+    });
+  }
   if (url.pathname === '/robots.txt') return ok('User-agent: *\nDisallow: /\n', 200, 'text/plain');
   return ok('not found', 404, 'text/plain');
 }
