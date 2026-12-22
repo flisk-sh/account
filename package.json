@@ -2,5 +2,11 @@
   "name": "flisk-account",
   "private": true,
   "type": "module",
-  "scripts": { "test": "bun test", "deploy": "bunx wrangler@4 deploy" }
+  "scripts": {
+    "test": "bun test",
+    "deploy": "bunx wrangler@4 deploy"
+  },
+  "dependencies": {
+    "jose": "6.3.1"
+  }
 }

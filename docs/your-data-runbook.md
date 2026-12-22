@@ -29,7 +29,7 @@ By hand, until the page of [connectors ADR 0136](https://github.com/flisk-sh/con
 
 ## 3. A copy
 
-Send what each service has, as JSON. **Never send a secret**: say that a key exists and when it was added.
+Platform and Ship give their part at once: the person signs in on `account.flisk.si/your-data` and presses Download. For the other services, send what each one has, as JSON. **Never send a secret**: say that a key exists and when it was added.
 
 ## 4. A deletion
 
