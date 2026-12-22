@@ -55,3 +55,59 @@ export async function revokeAllConnections(env, login, fetchImpl = fetch, now = 
   if (!data || typeof data.revoked !== 'number') throw new Error('connectors answered without a count');
   return data.revoked;
 }
+
+// A call to connectors with a fresh token for this visitor. Throws when connectors cannot answer.
+async function call(env, login, scopes, method, path, fetchImpl, now, body) {
+  const token = await mintAppToken(env.CONNECTORS_APP_SECRET, login, scopes, now);
+  const res = await fetchImpl(`${connectorsOrigin(env)}${path}`, {
+    method,
+    headers: { authorization: `App ${token}`, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  return res;
+}
+const text = (v, max) => String(v ?? '').slice(0, max);
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+
+// The outside agents the visitor signed in (ADR 0128): name, connectors, last use, calls today and recent calls.
+export async function listAgents(env, login, fetchImpl = fetch, now = Date.now()) {
+  const res = await call(env, login, ['read'], 'GET', '/api/agents', fetchImpl, now);
+  if (!res.ok) throw new Error(`connectors answered ${res.status}`);
+  const data = await res.json();
+  if (!data || !Array.isArray(data.agents)) throw new Error('connectors answered without a list');
+  return data.agents.map((a) => ({
+    id: text(a.id, 64),
+    name: text(a.name, 80),
+    connectors: (Array.isArray(a.connectors) ? a.connectors : []).map((c) => text(c, 64)),
+    created: num(a.created),
+    lastUsed: num(a.last_used),
+    callsToday: Number(a.calls_today) || 0,
+    recent: (Array.isArray(a.recent) ? a.recent : []).map((r) => ({ at: num(r.at), connector: text(r.connector, 64), action: text(r.action, 64), code: num(r.code) })),
+  }));
+}
+
+// The changes an agent waits to make (scope approve): { id, connector, action, summary, expires }.
+export async function listWaiting(env, login, fetchImpl = fetch, now = Date.now()) {
+  const res = await call(env, login, ['approve'], 'GET', '/api/pending', fetchImpl, now);
+  if (!res.ok) throw new Error(`connectors answered ${res.status}`);
+  const data = await res.json();
+  if (!data || !Array.isArray(data.waiting)) throw new Error('connectors answered without a list');
+  return data.waiting.map((w) => ({ id: text(w.id, 64), connector: text(w.connector, 64), action: text(w.action, 64), summary: text(w.summary, 500), expires: num(w.expires) }));
+}
+
+// Approves one waiting change. { status } is connectors' own answer: 200 done, 410 too late, 404 not yours.
+export async function approveWaiting(env, login, id, fetchImpl = fetch, now = Date.now()) {
+  const res = await call(env, login, ['approve'], 'POST', `/api/pending/${encodeURIComponent(id)}/approve`, fetchImpl, now);
+  return { status: res.status };
+}
+
+// Disconnects one agent by id, or every agent with { all: true }. Returns how many were disconnected.
+export async function disconnectAgents(env, login, target, fetchImpl = fetch, now = Date.now()) {
+  const res = await call(env, login, ['manage'], 'POST', '/api/agents/disconnect', fetchImpl, now, target);
+  if (!res.ok) throw new Error(`connectors answered ${res.status}`);
+  const data = await res.json();
+  if (!data || typeof data.disconnected !== 'number') throw new Error('connectors answered without a count');
+  return data.disconnected;
+}

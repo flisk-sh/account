@@ -62,8 +62,8 @@ describe('My connections on /', () => {
     expect(html).toContain('<b>GitHub</b> · oauth · needs_reconnect');
     expect(html).toContain('<b>Linear</b> · oauth · not_connected');
     expect(html).toContain('<b>Fleet</b> · platform · available');
-    const api = calls.find((c) => c.url.startsWith('https://connectors.flisk.si'));
-    expect(api.url).toBe('https://connectors.flisk.si/api/connections');
+    const api = calls.find((c) => c.url === 'https://connectors.flisk.si/api/connections');
+    expect(api).toBeTruthy();
     expect(api.init.headers.authorization).toMatch(/^App fa1\./);
   });
   test('only oauth or user-key connections that are not connected get a Connect form', async () => {

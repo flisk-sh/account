@@ -15,6 +15,8 @@ Sign-in is GitHub only for now. Email or passkey sign-in, and an appeal process,
 
 6. **Disconnect all** (under the list, when there are connections) is two steps. `POST /disconnect` checks the session and lists what goes, with a confirmation button and no change yet. `POST /disconnect/confirm` then calls connectors `POST /api/revoke-all` with a fresh `fa1` token (scope `manage` only, no body) and redirects to `/?revoked=N`, which shows the count. A failure shows a retry page (502). Both steps need the session cookie; signed out they redirect to `/`.
 
+7. **Agents and waiting changes** (connectors ADR 0128). `/` lists the outside agents the visitor signed in on `connectors.flisk.si` (name, connectors ticked, when last used, calls today, what they did in the last 30 days without arguments) with a Disconnect button each; `POST /agents/disconnect` calls `POST /api/agents/disconnect` with a `manage` token. `/waiting` lists the changes an agent asked for (`GET /api/pending`, scope `approve`) and `POST /waiting/approve` approves one (`POST /api/pending/<id>/approve`) with an `approve` token minted at click time. A change expires 10 minutes after it was asked for. Disconnect all also ends every agent.
+
 Secrets and variables:
 
 - `SESSION_SECRET` (a long random string, `bunx wrangler@4 secret put SESSION_SECRET`).
