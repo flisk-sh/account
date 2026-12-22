@@ -34,7 +34,7 @@ if (!p || p.aud !== 'https://app.acme.com' || p.exp * 1000 < Date.now()) throw n
 // p.login and p.id are who they are. Start your own session now.
 ```
 
-A complete version is `src/token.js` and `src/session.js` in [`flisk-sh/account`](https://github.com/flisk-sh/account).
+A complete version is [`flisk-session.js`](https://github.com/flisk-sh/gel/blob/main/templates/shared/flisk-session/flisk-session.js) in `flisk-sh/gel`.
 
 ## Rules
 - Check `aud` and `exp` every time. Never trust a token you did not verify.

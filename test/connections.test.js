@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { makeSession } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { mintAppToken } from '../src/connectors.js';
 
 const SECRET = 'app-secret-for-tests';
@@ -28,7 +28,7 @@ function stub(answer) {
   return { fetchImpl, calls };
 }
 const json = (body, status = 200) => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const cookieFor = async (login = 'odykyi') => `__Host-flisk_account=${await makeSession('long-secret', { login, id: 4242 }, NOW)}`;
+const cookieFor = async (login = 'odykyi') => await sessionCookie(login, NOW);
 async function home(env, fetchImpl) {
   const cookie = await cookieFor();
   const res = await handle(new Request('https://account.flisk.si/', { headers: { cookie } }), env, { fetch: fetchImpl, now: NOW });
@@ -84,7 +84,7 @@ describe('My connections on /', () => {
   });
   test('Connect mints a fresh manage token and renders it in a hidden field, never in the URL', async () => {
     const { fetchImpl } = stub(json(LIST));
-    const res = await handle(new Request('https://account.flisk.si/connect/linear', { method: 'POST', headers: { cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: NOW });
+    const res = await handle(new Request('https://account.flisk.si/connect/linear', { method: 'POST', headers: { origin: 'https://account.flisk.si', cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: NOW });
     expect(res.status).toBe(200);
     const html = await res.text();
     const form = /<form method="post" action="([^"]+)">(.*?)<\/form>/.exec(html);
@@ -106,7 +106,7 @@ describe('My connections on /', () => {
     // The page is rendered at NOW; the visitor clicks Connect 125 seconds later.
     await handle(new Request('https://account.flisk.si/', { headers: { cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: NOW });
     const later = NOW + 125_000;
-    const res = await handle(new Request('https://account.flisk.si/connect/github', { method: 'POST', headers: { cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: later });
+    const res = await handle(new Request('https://account.flisk.si/connect/github', { method: 'POST', headers: { origin: 'https://account.flisk.si', cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: later });
     expect(res.status).toBe(200);
     const hidden = /name="t" value="([^"]+)"/.exec(await res.text());
     expect(hidden).not.toBeNull();
@@ -118,11 +118,11 @@ describe('My connections on /', () => {
     const { fetchImpl, calls } = stub(json(LIST));
     const cookie = await cookieFor();
     for (const path of ['/connect/nope', '/connect/thor', '/connect/fleet']) {
-      const res = await handle(new Request(`https://account.flisk.si${path}`, { method: 'POST', headers: { cookie } }), base, { fetch: fetchImpl, now: NOW });
+      const res = await handle(new Request(`https://account.flisk.si${path}`, { method: 'POST', headers: { origin: 'https://account.flisk.si', cookie } }), base, { fetch: fetchImpl, now: NOW });
       expect(res.status).toBe(302);
       expect(res.headers.get('location')).toBe('/');
     }
-    const signedOut = await handle(new Request('https://account.flisk.si/connect/linear', { method: 'POST' }), base, { fetch: fetchImpl, now: NOW });
+    const signedOut = await handle(new Request('https://account.flisk.si/connect/linear', { method: 'POST', headers: { origin: 'https://account.flisk.si' } }), base, { fetch: fetchImpl, now: NOW });
     expect(signedOut.status).toBe(302);
     const get = await handle(new Request('https://account.flisk.si/connect/linear', { headers: { cookie } }), base, { fetch: fetchImpl, now: NOW });
     expect(get.status).toBe(405);
@@ -183,8 +183,8 @@ function routed({ list = json(LIST), revoke = json({ revoked: 3 }) } = {}) {
   };
   return { fetchImpl, calls };
 }
-const signedIn = async (login = 'odykyi') => ({ cookie: `__Host-flisk_account=${await makeSession('long-secret', { login, id: 4242 }, NOW)}` });
-const post = async (path, { cookie, ...rest } = {}) => new Request(`https://account.flisk.si${path}`, { method: 'POST', headers: cookie ? { cookie } : {}, ...rest });
+const signedIn = async (login = 'odykyi') => ({ cookie: await sessionCookie(login, NOW) });
+const post = async (path, { cookie, ...rest } = {}) => new Request(`https://account.flisk.si${path}`, { method: 'POST', headers: { origin: 'https://account.flisk.si', ...(cookie && { cookie }) }, ...rest });
 
 describe('Disconnect all', () => {
   test('the home page offers Disconnect all, a form that posts to /disconnect with no token in it', async () => {
