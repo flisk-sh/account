@@ -104,6 +104,15 @@ describe('Disconnect an agent', () => {
     expect(JSON.parse(c.calls[0].body)).toEqual({ id: 'c1' });
     expect(c.calls[0].claims.scopes).toEqual(['manage']);
   });
+  test('two agents get one button for all of them, one agent does not', async () => {
+    const two = { agents: [AGENTS.agents[0], { ...AGENTS.agents[0], id: 'c2' }] };
+    expect(await (await send('/', { fetchImpl: connectors({ agents: two }).fetchImpl })).text()).toContain('Disconnect all agents');
+    expect(await (await send('/', { fetchImpl: connectors().fetchImpl })).text()).not.toContain('Disconnect all agents');
+    const c = connectors({ disconnected: 2 });
+    const res = await send('/agents/disconnect', { method: 'POST', form: { all: '1' }, fetchImpl: c.fetchImpl });
+    expect(res.headers.get('location')).toBe('/?revoked=2');
+    expect(JSON.parse(c.calls[0].body)).toEqual({ all: true });
+  });
   test('Disconnect all warns that agents go too', async () => {
     const html = await (await send('/disconnect', { method: 'POST', fetchImpl: connectors().fetchImpl })).text();
     expect(html).toContain('every outside agent');

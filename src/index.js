@@ -59,7 +59,9 @@ async function agentsSection(env, s, fetchImpl, now) {
 <details><summary>What it did (30 days, no arguments)</summary><ul>${calls || '<li>Nothing yet.</li>'}</ul></details>
 <form method="post" action="/agents/disconnect"><input type="hidden" name="id" value="${esc(a.id)}"><button>Disconnect</button></form></li>`;
   }).join('');
-  return `${link}<h2>Agents</h2><ul>${rows}</ul>`;
+  // One button for every agent (ADR 0128): the one under Your connections is not shown when there are none.
+  const all = agents.length > 1 ? '<form method="post" action="/agents/disconnect"><input type="hidden" name="all" value="1"><button>Disconnect all agents</button></form>' : '';
+  return `${link}<h2>Agents</h2><ul>${rows}</ul>${all}`;
 }
 
 // The page of changes waiting for a yes: what the agent wants to do, in the words the connector wrote, and one button each.
@@ -136,12 +138,14 @@ export async function handle(req, env, deps = {}) {
     if (!s) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
     if (!env.CONNECTORS_APP_SECRET) return ok(`${HEAD('Flisk Account')}<p>Connections are not set up here.</p>`, 503);
     const unavailable = ok(`${HEAD('Flisk Account')}<p>Connections are not available right now. <a href="/">Back to your account</a>.</p>`, 503);
-    const id = posting ? String((await req.formData().catch(() => new FormData())).get('id') || '') : '';
+    const form = posting ? await req.formData().catch(() => new FormData()) : new FormData();
+    const id = String(form.get('id') || '');
+    const every = url.pathname === '/agents/disconnect' && form.get('all') === '1';
     try {
       if (url.pathname === '/waiting') return ok(waitingPage(await listWaiting(env, s.login, fetchImpl, now), '', now));
       if (url.pathname === '/agents/disconnect') {
-        if (!id) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
-        const n = await disconnectAgents(env, s.login, { id }, fetchImpl, now);
+        if (!id && !every) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
+        const n = await disconnectAgents(env, s.login, every ? { all: true } : { id }, fetchImpl, now);
         return new Response(null, { status: 303, headers: { location: `/?revoked=${Math.min(n, 9999)}`, 'cache-control': 'no-store' } });
       }
       // Approve: the token is minted now, for this one click.
