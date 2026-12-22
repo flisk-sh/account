@@ -193,12 +193,12 @@ export async function handle(req, env, deps = {}) {
   if (url.pathname === '/docs') return ok(DOCS_HTML, 200, 'text/html; charset=utf-8', 'public, max-age=300');
   // Never cached: the page is different for a signed-in person.
   if (url.pathname === '/your-data') {
-    const s = canAsk(env) ? await readSession(env.SESSION_SECRET, req, now) : null;
+    const s = canAsk(env) ? await auth.read(req, env, now) : null;
     return ok(yourDataPage(HEAD, esc, canAsk(env) ? (s ? 'ready' : 'signin') : null));
   }
   if (url.pathname === '/your-data/download') {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
-    const s = canAsk(env) ? await readSession(env.SESSION_SECRET, req, now) : null;
+    const s = canAsk(env) ? await auth.read(req, env, now) : null;
     if (!s) return new Response(null, { status: 303, headers: { location: '/your-data', 'cache-control': 'no-store' } });
     const part = (await req.formData().catch(() => new FormData())).get('part') === '1';
     const copy = await askCopy(env, s, fetchImpl, now);

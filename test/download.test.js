@@ -2,7 +2,7 @@ import { beforeAll, expect, spyOn, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { SERVICES } from '../src/person-data.js';
 import { callersWithKeys, verifyServiceJwt } from '../src/service-jwt.js';
-import { COOKIE, makeSession } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { BY_HAND, KEEPERS } from '../src/your-data.js';
 
 const ORIGIN = 'https://account.flisk.si';
@@ -13,7 +13,7 @@ let env, pub;
 beforeAll(async () => {
   const p = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
   pub = b64u(await crypto.subtle.exportKey('raw', p.publicKey));
-  env = { PUBLIC_ORIGIN: ORIGIN, LOGIN_ORIGIN: 'https://login.flisk.si', SESSION_SECRET: 's', [`FS1_KEY_${KID}`]: b64u(await crypto.subtle.exportKey('pkcs8', p.privateKey)) };
+  env = { PUBLIC_ORIGIN: ORIGIN, LOGIN_ORIGIN: 'https://login.flisk.si', SESSION_SECRET: 'long-secret', [`FS1_KEY_${KID}`]: b64u(await crypto.subtle.exportKey('pkcs8', p.privateKey)) };
 });
 // Services that check the token like the real ones do.
 function services(over = {}) {
@@ -27,11 +27,11 @@ function services(over = {}) {
   };
   return { seen, fetch };
 }
-const cookie = async () => `${COOKIE}=${await makeSession('s', { login: 'ana', id: 7 }, NOW)}`;
+const cookie = () => sessionCookie('ana', NOW);
 async function press({ s = services(), body, signedIn = true, method = 'POST', e = env } = {}) {
   const warn = spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    const headers = { ...(signedIn && { cookie: await cookie() }), ...(body && { 'content-type': 'application/x-www-form-urlencoded' }) };
+    const headers = { origin: ORIGIN, ...(signedIn && { cookie: await cookie() }), ...(body && { 'content-type': 'application/x-www-form-urlencoded' }) };
     return await handle(new Request(`${ORIGIN}/your-data/download`, { method, headers, body }), e, { fetch: s.fetch, now: NOW });
   } finally { warn.mockRestore(); }
 }
@@ -54,7 +54,7 @@ test('one file with every service, for this GitHub id, and what is not in it', a
   expect(file.services.ship.data).toEqual({ projects: ['ship shop'] });
   expect(Object.keys(file.services)).toEqual(['platform', 'ship']);
   expect(file.not_in_this_file).toEqual({ did_not_answer: [], ask_by_hand: BY_HAND });
-  expect(s.seen).toEqual([['platform', '/person-data', 'ana', 7], ['ship', '/person-data', 'ana', 7]]);
+  expect(s.seen.sort()).toEqual([['platform', '/person-data', 'ana', 4242], ['ship', '/person-data', 'ana', 4242]]);
 });
 test.each([
   ['an error', () => new Response('', { status: 502 })],
