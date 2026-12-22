@@ -3,7 +3,7 @@ import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS, STATE
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
-import { connectorsOrigin, listConnections, mintAppToken, revokeAllConnections } from './connectors.js';
+import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listConnections, listWaiting, mintAppToken, revokeAllConnections } from './connectors.js';
 
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -35,6 +35,39 @@ async function connectionsSection(env, s, fetchImpl, now) {
   return `<h2>Your connections</h2>${list.length ? `<ul>${rows}</ul>${disconnect}` : '<p>No connections yet.</p>'}`;
 }
 
+const when = (sec, now) => {
+  if (!sec) return 'never';
+  const mins = Math.max(0, Math.round((now / 1000 - sec) / 60));
+  return mins < 1 ? 'just now' : mins < 90 ? `${mins} min ago` : mins < 2880 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`;
+};
+
+// "Agents": the outside agents the visitor signed in (ADR 0128), with when each was last used, what it did, and Disconnect.
+async function agentsSection(env, s, fetchImpl, now) {
+  let agents;
+  let waiting;
+  try {
+    [agents, waiting] = await Promise.all([listAgents(env, s.login, fetchImpl, now), listWaiting(env, s.login, fetchImpl, now)]);
+  } catch {
+    return '';
+  }
+  const link = waiting.length ? `<p><a href="/waiting"><b>${waiting.length} change${waiting.length === 1 ? '' : 's'} waiting for you</b></a></p>` : '';
+  if (!agents.length) return `${link}<h2>Agents</h2><p>No agent is signed in. Add <code>https://connectors.flisk.si/mcp</code> as a connector in Claude to sign one in.</p>`;
+  const rows = agents.map((a) => {
+    const calls = a.recent.map((r) => `<li>${esc(when(r.at, now))} · ${esc(r.connector)} · ${esc(r.action)} · ${esc(r.code)}</li>`).join('');
+    return `<li><b>${esc(a.name)}</b> · ${esc(a.connectors.join(', ') || 'no connectors')}<br>Last used ${esc(when(a.lastUsed, now))} · ${a.callsToday} call${a.callsToday === 1 ? '' : 's'} today
+<details><summary>What it did (30 days, no arguments)</summary><ul>${calls || '<li>Nothing yet.</li>'}</ul></details>
+<form method="post" action="/agents/disconnect"><input type="hidden" name="id" value="${esc(a.id)}"><button>Disconnect</button></form></li>`;
+  }).join('');
+  return `${link}<h2>Agents</h2><ul>${rows}</ul>`;
+}
+
+// The page of changes waiting for a yes: what the agent wants to do, in the words the connector wrote, and one button each.
+function waitingPage(list, notice = '', now = Date.now()) {
+  const rows = list.map((w) => `<li><b>${esc(w.summary || `${w.connector}: ${w.action}`)}</b><br>${esc(w.connector)} · ${esc(w.action)}${w.expires ? ` · waits until ${esc(new Date(w.expires * 1000).toISOString().slice(11, 16))} UTC` : ''}
+<form method="post" action="/waiting/approve"><input type="hidden" name="id" value="${esc(w.id)}"><button>Approve</button></form></li>`).join('');
+  return `${HEAD('Waiting changes · Flisk Account')}<h1>Waiting changes</h1>${notice}<p>An outside agent asked for these. Nothing runs until you approve it, and a change expires 10 minutes after it was asked for.</p>${list.length ? `<ul>${rows}</ul>` : '<p>Nothing is waiting.</p>'}<p><a href="/">Back to your account</a></p>`;
+}
+
 // A connection the visitor can start from this page: an OAuth or user-key one that is not connected yet.
 const canConnect = (c) => (c.kind === 'oauth' || c.kind === 'user-key') && (c.status === 'not_connected' || c.status === 'needs_reconnect');
 
@@ -51,7 +84,7 @@ const isConnected = (c) => c.status === 'connected' || c.status === 'needs_recon
 // The confirmation step before "Disconnect all": the list of what goes, and the one button that does it.
 function confirmPage(list) {
   const names = list.map((c) => `<li>${esc(c.title)}</li>`).join('');
-  return `${HEAD('Disconnect all · Flisk Account')}<h1>Disconnect all?</h1><p>Flisk will revoke every connection it holds for you. Connectors stop working on every Flisk site until you connect them again.</p>${names ? `<ul>${names}</ul>` : '<p>You have no connections.</p>'}<form method="post" action="/disconnect/confirm"><button>Yes, disconnect all</button></form><p><a href="/">Cancel</a></p>`;
+  return `${HEAD('Disconnect all · Flisk Account')}<h1>Disconnect all?</h1><p>Flisk will revoke every connection it holds for you, and sign out every outside agent (the ones under Agents). Connectors stop working on every Flisk site until you connect them again.</p>${names ? `<ul>${names}</ul>` : '<p>You have no connections.</p>'}<form method="post" action="/disconnect/confirm"><button>Yes, disconnect all</button></form><p><a href="/">Cancel</a></p>`;
 }
 
 function page(s, extra = '') {
@@ -68,7 +101,7 @@ export async function handle(req, env, deps = {}) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' } });
     const s = await readSession(env.SESSION_SECRET, req, now);
     if (!s) return ok(landing(env));
-    const connections = env.CONNECTORS_APP_SECRET ? await connectionsSection(env, s, fetchImpl, now) : '';
+    const connections = env.CONNECTORS_APP_SECRET ? (await agentsSection(env, s, fetchImpl, now)) + (await connectionsSection(env, s, fetchImpl, now)) : '';
     // After "Disconnect all" the redirect carries only the count, and only a plain number is shown.
     const revoked = url.searchParams.get('revoked');
     const notice = /^\d{1,4}$/.test(revoked ?? '') ? `<p>Disconnected ${Number(revoked)} connection${Number(revoked) === 1 ? '' : 's'}.</p>` : '';
@@ -94,6 +127,30 @@ export async function handle(req, env, deps = {}) {
     const c = list.find((x) => x.name === name);
     if (!c || !canConnect(c)) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
     return ok(connectPage(env, c, await mintAppToken(env.CONNECTORS_APP_SECRET, s.login, ['manage'], now)));
+  }
+  if (url.pathname === '/waiting' || url.pathname === '/waiting/approve' || url.pathname === '/agents/disconnect') {
+    const posting = url.pathname !== '/waiting';
+    if (req.method !== (posting ? 'POST' : 'GET')) return ok('Method Not Allowed', 405, 'text/plain');
+    const s = await readSession(env.SESSION_SECRET, req, now);
+    if (!s) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
+    if (!env.CONNECTORS_APP_SECRET) return ok(`${HEAD('Flisk Account')}<p>Connections are not set up here.</p>`, 503);
+    const unavailable = ok(`${HEAD('Flisk Account')}<p>Connections are not available right now. <a href="/">Back to your account</a>.</p>`, 503);
+    const id = posting ? String((await req.formData().catch(() => new FormData())).get('id') || '') : '';
+    try {
+      if (url.pathname === '/waiting') return ok(waitingPage(await listWaiting(env, s.login, fetchImpl, now), '', now));
+      if (url.pathname === '/agents/disconnect') {
+        if (!id) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
+        const n = await disconnectAgents(env, s.login, { id }, fetchImpl, now);
+        return new Response(null, { status: 303, headers: { location: `/?revoked=${Math.min(n, 9999)}`, 'cache-control': 'no-store' } });
+      }
+      // Approve: the token is minted now, for this one click.
+      if (!id) return new Response(null, { status: 302, headers: { location: '/waiting', 'cache-control': 'no-store' } });
+      const { status } = await approveWaiting(env, s.login, id, fetchImpl, now);
+      const notice = status === 200 ? '<p><b>Done.</b> The change was made.</p>' : status === 410 ? '<p><b>Too late.</b> It expired or was already used. Ask the agent again.</p>' : status === 404 ? '<p><b>Not found.</b> It may have been disconnected.</p>' : '<p><b>It did not work.</b> Nothing was changed that you can rely on; check the connector before trying again.</p>';
+      return ok(waitingPage(await listWaiting(env, s.login, fetchImpl, now).catch(() => []), notice, now), status === 200 ? 200 : 409);
+    } catch {
+      return unavailable;
+    }
   }
   if (url.pathname === '/disconnect' || url.pathname === '/disconnect/confirm') {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
