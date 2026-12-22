@@ -30,11 +30,11 @@ By hand, until the page of [connectors ADR 0136](https://github.com/flisk-sh/con
 
 ## 3. A copy
 
-Platform and Ship give their part at once: the person signs in on `account.flisk.si/your-data` and presses Download. For the other services, send what each one has, as JSON. **Never send a secret**: say that a key exists and when it was added.
+Platform, Ship, Connectors, Chat and Fleet give their part at once: the person signs in on `account.flisk.si/your-data` and presses Download. For the other services, send what each one has, as JSON. **Never send a secret**: say that a key exists and when it was added.
 
 ## 4. A deletion
 
-Platform and Ship: the person signs in on `account.flisk.si/your-data`, presses Delete and types their GitHub name. The rest is by hand.
+Platform, Ship, Connectors, Chat and Fleet: the person signs in on `account.flisk.si/your-data`, presses Delete and types their GitHub name. The rest is by hand.
 
 In this order, for each service:
 
@@ -42,6 +42,8 @@ In this order, for each service:
 2. Take back the access given to Flisk at other companies, where they offer a way.
 3. Take public pages offline.
 4. Delete the rows.
+
+Do Fleet after the other services: they stop their computers through it, and it writes that down.
 
 There is no undo, so send the copy first if the person wants one.
 

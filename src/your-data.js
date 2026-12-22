@@ -31,14 +31,17 @@ const downloadPart = (download) => (!download ? '' : `<h2>${names(READY)}</h2><p
   ? '<form method="post" action="/your-data/download"><button>Download</button></form><p><a href="/your-data/delete">Delete</a></p>'
   : '<p><a href="/signin?next=/your-data">Sign in</a> first, so we know it is you.</p>'}`);
 
-const LOSES = { Platform: 'your projects there. Your websites stay as they are.', Ship: 'your apps are stopped and go offline, with their addresses, secrets and saved keys.' };
+const LOSES = { Platform: 'your projects there. Your websites stay as they are.', Ship: 'your apps are stopped and go offline, with their addresses, secrets and saved keys.',
+  Connectors: 'the accounts you connected, and what your agents did. Agents that use them stop working.',
+  Chat: 'your computers there are stopped. The pages, pictures and videos you made go offline, and your settings and connections are deleted.',
+  Fleet: 'your computers are stopped, and your keys and settings are deleted. Tools that use a Fleet key stop working.' };
 // Before a deletion: what goes, a copy first, and the person's own GitHub name typed by hand. wrong: the name did not match.
 export const deletePage = (head, esc, login, wrong = false) => `${head('Delete your data · Flisk Account')}<h1>Delete your data</h1><p>This deletes what ${names(READY)} keep about you, now. <b>There is no undo.</b></p>
 <ul>${READY.map((n) => `<li><b>${n}</b>: ${LOSES[n]}</li>`).join('')}</ul><p>Take a copy first:</p><form method="post" action="/your-data/download"><button>Download</button></form>
 <h2>Delete</h2>${wrong ? '<p role="alert"><b>That is not your GitHub name.</b> Nothing was deleted.</p>' : ''}<form method="post" action="/your-data/delete"><p><label for="name">Type your GitHub name, <b>${esc(login)}</b>, to confirm</label></p><p><input id="name" name="name" autocomplete="off" autocapitalize="off" spellcheck="false" required style="font:inherit;padding:.5rem;border-radius:.5rem;border:1px solid #555;background:#16161a;color:#eee"></p><p><button>Delete from ${names(READY)}</button></p></form>
 <p>${names(BY_HAND)} are not part of this. <a href="/your-data">Ask us to delete those</a>.</p><p><a href="/your-data">Cancel</a></p>`;
 
-const SAYS = { completed: 'deleted', in_progress: 'still working. An app is being put online right now, so nothing is deleted there yet. Try again in a few minutes.', failed: 'could not. Some of your data may still be there. Try again.' };
+const SAYS = { completed: 'deleted', in_progress: 'not finished. Something is still running or being stopped there. Try again in a few minutes.', waiting: 'not started. It goes last, when the others are done. Try again.', failed: 'could not. Some of your data may still be there. Try again.' };
 // What happened, one line for each service. Never "all deleted" while one is not done, and never without the ones done by hand.
 export const deletedPage = (head, esc, results, login) => {
   const open = results.filter((r) => r.status !== 'completed');
