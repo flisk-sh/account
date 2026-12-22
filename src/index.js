@@ -1,5 +1,4 @@
-import { verifyToken } from './token.js';
-import { COOKIE, makeSession, readSession, sessionCookie, SESSION_SECONDS, STATE_COOKIE, stateCookie } from './session.js';
+import { auth } from './auth.js';
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
@@ -100,10 +99,12 @@ export async function handle(req, env, deps = {}) {
   const fetchImpl = deps.fetch || fetch;
   const now = deps.now ?? Date.now();
   const url = new URL(req.url);
+  // Every change must come from a page of this site.
+  if (req.method === 'POST' && !auth.fromOurPages(req, env)) return ok(`${HEAD('Flisk Account')}<p>This request did not come from this site. <a href="/">Back to your account</a>.</p>`, 403);
 
   if (url.pathname === '/') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' } });
-    const s = await readSession(env.SESSION_SECRET, req, now);
+    const s = await auth.read(req, env, now);
     if (!s) return ok(landing(env));
     const connections = env.CONNECTORS_APP_SECRET ? (await agentsSection(env, s, fetchImpl, now)) + (await connectionsSection(env, s, fetchImpl, now)) : '';
     // After "Disconnect all" the redirect carries only the count, and only a plain number is shown.
@@ -113,7 +114,7 @@ export async function handle(req, env, deps = {}) {
   }
   if (url.pathname.startsWith('/connect/')) {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
-    const s = await readSession(env.SESSION_SECRET, req, now);
+    const s = await auth.read(req, env, now);
     if (!s) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
     if (!env.CONNECTORS_APP_SECRET) return ok(`${HEAD('Flisk Account')}<p>Connections are not set up here.</p>`, 503);
     let name;
@@ -135,7 +136,7 @@ export async function handle(req, env, deps = {}) {
   if (url.pathname === '/waiting' || url.pathname === '/waiting/approve' || url.pathname === '/agents/disconnect') {
     const posting = url.pathname !== '/waiting';
     if (req.method !== (posting ? 'POST' : 'GET')) return ok('Method Not Allowed', 405, 'text/plain');
-    const s = await readSession(env.SESSION_SECRET, req, now);
+    const s = await auth.read(req, env, now);
     if (!s) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
     if (!env.CONNECTORS_APP_SECRET) return ok(`${HEAD('Flisk Account')}<p>Connections are not set up here.</p>`, 503);
     const unavailable = ok(`${HEAD('Flisk Account')}<p>Connections are not available right now. <a href="/">Back to your account</a>.</p>`, 503);
@@ -160,7 +161,7 @@ export async function handle(req, env, deps = {}) {
   }
   if (url.pathname === '/disconnect' || url.pathname === '/disconnect/confirm') {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
-    const s = await readSession(env.SESSION_SECRET, req, now);
+    const s = await auth.read(req, env, now);
     if (!s) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
     if (!env.CONNECTORS_APP_SECRET) return ok(`${HEAD('Flisk Account')}<p>Connections are not set up here.</p>`, 503);
     if (url.pathname === '/disconnect') {
@@ -177,28 +178,16 @@ export async function handle(req, env, deps = {}) {
       return ok(`${HEAD('Flisk Account')}<p>Could not disconnect. <a href="/">Back to your account</a> and try again.</p>`, 502);
     }
   }
-  if (url.pathname === '/signin') {
-    const state = crypto.randomUUID();
-    const back = new URL('/auth', env.PUBLIC_ORIGIN);
-    back.searchParams.set('s', state);
-    const location = `${env.LOGIN_ORIGIN}/start?return=${encodeURIComponent(back.href)}`;
-    return new Response(null, { status: 302, headers: { location, 'set-cookie': stateCookie(state, 600), 'cache-control': 'no-store' } });
-  }
+  if (url.pathname === '/signin') return auth.start(req, env);
   if (url.pathname === '/auth') {
-    if (!env.SESSION_SECRET) return ok(`${HEAD('Flisk Account')}<p>This site is not set up yet.</p>`, 503);
-    const started = new RegExp(`(?:^|;\\s*)${STATE_COOKIE}=([^;]+)`).exec(req.headers.get('cookie') || '')?.[1];
-    if (!started || url.searchParams.get('s') !== started) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/signin">Try again</a>.</p>`, 400);
-    const key = await fetchImpl(`${env.LOGIN_ORIGIN}/key`).then((r) => r.text()).catch(() => '');
-    const who = key && (await verifyToken(url.searchParams.get('flisk_token'), key.trim(), env.PUBLIC_ORIGIN, now));
-    if (!who) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/signin">Try again</a>.</p>`, 400);
-    const h = new Headers({ location: '/', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
-    h.append('set-cookie', sessionCookie(await makeSession(env.SESSION_SECRET, who, now), SESSION_SECONDS));
-    h.append('set-cookie', stateCookie('', 0));
-    return new Response(null, { status: 302, headers: h });
+    if (!auth.ready(env)) return ok(`${HEAD('Flisk Account')}<p>This site is not set up yet.</p>`, 503);
+    const { user } = await auth.done(req, env, now);
+    if (!user) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/signin">Try again</a>.</p>`, 400);
+    return auth.finish(env, user, '/', now);
   }
   if (url.pathname === '/signout') {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
-    return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': sessionCookie('', 0), 'cache-control': 'no-store' } });
+    return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': auth.signOut(env), 'cache-control': 'no-store' } });
   }
   if (url.pathname === '/button.js') return ok(BUTTON_JS, 200, 'text/javascript; charset=utf-8', 'public, max-age=3600');
   if (url.pathname === '/docs') return ok(DOCS_HTML, 200, 'text/html; charset=utf-8', 'public, max-age=300');

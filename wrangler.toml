@@ -8,6 +8,8 @@ compatibility_date = "2026-11-01"
 [vars]
 PUBLIC_ORIGIN = "https://account.flisk.si"
 LOGIN_ORIGIN = "https://login.flisk.si"
+# The public half of login.flisk.si's signing key (https://login.flisk.si/key). Not a secret.
+LOGIN_PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
 
 [[routes]]
 pattern = "account.flisk.si"

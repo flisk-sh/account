@@ -10,15 +10,14 @@ async function token(aud, over = {}, now = Date.now()) {
 beforeAll(async () => {
   pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
   pub = b64u(await crypto.subtle.exportKey('raw', pair.publicKey));
-  env = { PUBLIC_ORIGIN: 'https://account.flisk.si', LOGIN_ORIGIN: 'https://login.flisk.si', SESSION_SECRET: 'long-secret' };
+  env = { PUBLIC_ORIGIN: 'https://account.flisk.si', LOGIN_ORIGIN: 'https://login.flisk.si', SESSION_SECRET: 'long-secret', LOGIN_PUBLIC_KEY: pub };
 });
-const loginKey = async () => new Response(pub);
-const get = (path, init = {}, e = env) => handle(new Request('https://account.flisk.si' + path, init), e, { fetch: loginKey });
+const get = (path, init = {}, e = env) => handle(new Request('https://account.flisk.si' + path, init), e);
 // /auth finishes only a sign-in this browser started: the state in the URL and in its cookie.
-const auth = (query = '', init = {}, e = env) => get('/auth?s=st' + query, { ...init, headers: { cookie: '__Host-flisk_account_state=st' } }, e);
+const auth = (query = '', init = {}, e = env) => get('/auth?s=st' + query, { ...init, headers: { cookie: '__Host-flisk_account_state=st.%2F' } }, e);
 async function signedIn() {
   const r = await auth('&flisk_token=' + (await token('https://account.flisk.si')));
-  return r.headers.get('set-cookie').split(';')[0];
+  return r.headers.getSetCookie().find((c) => c.startsWith('__Host-flisk_account=')).split(';')[0];
 }
 
 describe('Flisk Account', () => {
@@ -55,9 +54,16 @@ describe('Flisk Account', () => {
   });
   test('sign out clears the cookie and only works by POST', async () => {
     expect((await get('/signout')).status).toBe(405);
-    const r = await get('/signout', { method: 'POST' });
+    const r = await get('/signout', { method: 'POST', headers: { origin: 'https://account.flisk.si' } });
     expect(r.status).toBe(302);
     expect(r.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+  test('a change that another site asks for is refused', async () => {
+    const cookie = await signedIn();
+    for (const path of ['/signout', '/disconnect', '/disconnect/confirm', '/waiting/approve', '/agents/disconnect', '/connect/github']) {
+      for (const origin of ['https://other.flisk.si', 'null']) expect((await get(path, { method: 'POST', headers: { cookie, origin } })).status).toBe(403);
+      expect((await get(path, { method: 'POST', headers: { cookie } })).status).toBe(403);
+    }
   });
   test('not set up without a session secret', async () => {
     expect((await auth('&flisk_token=x', {}, { ...env, SESSION_SECRET: '' })).status).toBe(503);

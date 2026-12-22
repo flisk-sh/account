@@ -1,7 +1,7 @@
 // ADR 0128: the Agents list, the waiting-changes page and Disconnect.
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { makeSession } from '../src/session.js';
+import { sessionCookie } from './session.js';
 
 const SECRET = 'app-secret-for-tests';
 const env = { PUBLIC_ORIGIN: 'https://account.flisk.si', LOGIN_ORIGIN: 'https://login.flisk.si', SESSION_SECRET: 'long-secret', CONNECTORS_APP_SECRET: SECRET };
@@ -29,9 +29,9 @@ function connectors({ agents = AGENTS, waiting = WAITING, approve = 200, disconn
   };
   return { fetchImpl, calls };
 }
-const session = async () => `__Host-flisk_account=${await makeSession('long-secret', { login: 'odykyi', id: 4242 }, NOW)}`;
+const session = async () => sessionCookie('odykyi', NOW);
 const send = async (path, { method = 'GET', form, fetchImpl, cookie } = {}) =>
-  handle(new Request('https://account.flisk.si' + path, { method, headers: { cookie: cookie ?? (await session()), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) }, body: form ? new URLSearchParams(form) : undefined }), env, { fetch: fetchImpl, now: NOW });
+  handle(new Request('https://account.flisk.si' + path, { method, headers: { origin: 'https://account.flisk.si', cookie: cookie ?? (await session()), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) }, body: form ? new URLSearchParams(form) : undefined }), env, { fetch: fetchImpl, now: NOW });
 
 describe('Agents on /', () => {
   test('lists each agent with its connectors, last use, calls today and what it did', async () => {
