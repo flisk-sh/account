@@ -1,41 +1,16 @@
-import { beforeAll, expect, spyOn, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { SERVICES } from '../src/person-data.js';
-import { callersWithKeys, verifyServiceJwt } from '../src/service-jwt.js';
 import { BY_HAND } from '../src/your-data.js';
+import { env, fakeServices, KEY, NOW, ORIGIN, quiet } from './services.js';
 import { sessionCookie } from './session.js';
 
-const ORIGIN = 'https://account.flisk.si';
-const KID = '202612221500';
-const NOW = 1_800_000_000_000;
 const MINUTE = 60_000;
-const b64u = (buf) => Buffer.from(buf).toString('base64url');
-let env, pub;
-beforeAll(async () => {
-  const p = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
-  pub = b64u(await crypto.subtle.exportKey('raw', p.publicKey));
-  env = { PUBLIC_ORIGIN: ORIGIN, LOGIN_ORIGIN: 'https://login.flisk.si', SESSION_SECRET: 'long-secret', [`FS1_KEY_${KID}`]: b64u(await crypto.subtle.exportKey('pkcs8', p.privateKey)) };
-});
-// Services that accept only a DELETE with a token for exactly that.
-function services(over = {}) {
-  const seen = [];
-  const fetch = async (url, init) => {
-    const { origin, pathname } = new URL(url);
-    const id = SERVICES.find((s) => s.origin === origin).id;
-    expect([init.method, pathname]).toEqual(['DELETE', '/person-data']);
-    const who = await verifyServiceJwt(init.headers.authorization.replace('Bearer ', ''), { callers: callersWithKeys({ account: { actions: ['person_delete'], why: ['person'] } }, { [`FS1_PUB_ACCOUNT_${KID}`]: pub }), aud: origin, action: 'person_delete', now: NOW / 1000 });
-    seen.push([id, who.login, who.githubId]);
-    return over[id] ? over[id]() : Response.json({ service: id, status: 'completed', stays: [] });
-  };
-  return { seen, fetch };
-}
+const services = (over) => fakeServices({ method: 'DELETE', action: 'person_delete', answer: () => ({ status: 'completed', stays: [] }) }, over);
 async function open({ s = services(), method = 'POST', name = 'ana', age = 5 * MINUTE, signedIn = true, origin = ORIGIN, e = env } = {}) {
-  const warn = spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    const headers = { origin, ...(signedIn && { cookie: await sessionCookie('ana', NOW - age) }), 'content-type': 'application/x-www-form-urlencoded' };
-    const res = await handle(new Request(`${ORIGIN}/your-data/delete`, { method, headers, ...(method === 'POST' && { body: new URLSearchParams({ name }).toString() }) }), e, { fetch: s.fetch, now: NOW });
-    return { status: res.status, to: res.headers.get('location'), html: await res.text() };
-  } finally { warn.mockRestore(); }
+  const headers = { origin, ...(signedIn && { cookie: await sessionCookie('ana', NOW - age) }), 'content-type': 'application/x-www-form-urlencoded' };
+  const body = method === 'POST' ? new URLSearchParams({ name }).toString() : undefined;
+  const res = await quiet(() => handle(new Request(`${ORIGIN}/your-data/delete`, { method, headers, body }), e, { fetch: s.fetch, now: NOW }));
+  return { status: res.status, to: res.headers.get('location'), html: await res.text() };
 }
 
 test('opening the page deletes nothing, offers a copy first and says what goes', async () => {
@@ -96,7 +71,7 @@ test.each([
 test('signed out, without a key, or from another site: no service is asked', async () => {
   const s = services();
   expect(await open({ s, signedIn: false })).toMatchObject({ status: 303, to: '/your-data' });
-  expect((await open({ s, e: { ...env, [`FS1_KEY_${KID}`]: undefined } })).status).toBe(303);
+  expect((await open({ s, e: { ...env, [KEY]: undefined } })).status).toBe(303);
   expect((await open({ s, origin: 'https://pages.flisk.si' })).status).toBe(403);
   expect((await open({ s, method: 'PUT' })).status).toBe(405);
   expect(s.seen).toEqual([]);
