@@ -1,7 +1,7 @@
 import { SERVICES } from './person-data.js';
 
 // /your-data: get a copy of your data, or ask for its deletion (connectors ADR 0136). The services in person-data.js give a copy
-// at once; for the others, and for every deletion, a person still does it by hand.
+// or delete at once; for the others a person still does it by hand.
 // Keep the list in step with docs/your-data-runbook.md.
 export const KEEPERS = [
   ['Analytics', 'your websites and their visit counts, and your keys'],
@@ -26,9 +26,27 @@ const READY = SERVICES.map((s) => s.name);
 export const BY_HAND = KEEPERS.map(([n]) => n).filter((n) => !READY.includes(n));
 
 // download: 'ready' shows the button, 'signin' says to sign in first, null (no key yet) shows neither.
-const downloadPart = (download) => (!download ? '' : `<h2>Download now</h2><p>One file with what ${names(READY)} keep about you. The other services cannot do this yet: ask for them below.</p>${download === 'ready'
-  ? '<form method="post" action="/your-data/download"><button>Download</button></form>'
-  : '<p><a href="/signin">Sign in</a> first, so we know it is you.</p>'}`);
+const downloadPart = (download) => (!download ? '' : `<h2>${names(READY)}</h2><p>Get one file with what they keep about you, or delete it. The other services cannot do this yet: ask for them below.</p>${download === 'ready'
+  ? '<form method="post" action="/your-data/download"><button>Download</button></form><p><a href="/your-data/delete">Delete</a></p>'
+  : '<p><a href="/signin?next=/your-data">Sign in</a> first, so we know it is you.</p>'}`);
+
+const LOSES = { Platform: 'your projects there. Your websites stay as they are.', Ship: 'your apps are stopped and go offline, with their addresses, secrets and saved keys.' };
+// Before a deletion: what goes, a copy first, and the person's own GitHub name typed by hand. wrong: the name did not match.
+export const deletePage = (head, esc, login, wrong = false) => `${head('Delete your data · Flisk Account')}<h1>Delete your data</h1><p>This deletes what ${names(READY)} keep about you, now. <b>There is no undo.</b></p>
+<ul>${READY.map((n) => `<li><b>${n}</b>: ${LOSES[n]}</li>`).join('')}</ul><p>Take a copy first:</p><form method="post" action="/your-data/download"><button>Download</button></form>
+<h2>Delete</h2>${wrong ? '<p role="alert"><b>That is not your GitHub name.</b> Nothing was deleted.</p>' : ''}<form method="post" action="/your-data/delete"><p><label for="name">Type your GitHub name, <b>${esc(login)}</b>, to confirm</label></p><p><input id="name" name="name" autocomplete="off" autocapitalize="off" spellcheck="false" required style="font:inherit;padding:.5rem;border-radius:.5rem;border:1px solid #555;background:#16161a;color:#eee"></p><p><button>Delete from ${names(READY)}</button></p></form>
+<p>${names(BY_HAND)} are not part of this. <a href="/your-data">Ask us to delete those</a>.</p><p><a href="/your-data">Cancel</a></p>`;
+
+const SAYS = { completed: 'deleted', in_progress: 'still working. An app is being put online right now, so nothing is deleted there yet. Try again in a few minutes.', failed: 'could not. Some of your data may still be there. Try again.' };
+// What happened, one line for each service. Never "all deleted" while one is not done, and never without the ones done by hand.
+export const deletedPage = (head, esc, results, login) => {
+  const open = results.filter((r) => r.status !== 'completed');
+  const stays = results.flatMap((r) => r.stays.map((s) => ({ ...s, name: r.service.name })));
+  return `${head('Delete your data · Flisk Account')}<h1>${open.length ? 'Not everything is deleted yet' : `Deleted from ${names(READY)}`}</h1><ul>${results.map((r) => `<li><b>${r.service.name}</b>: ${SAYS[r.status]}</li>`).join('')}</ul>
+${open.length ? `<form method="post" action="/your-data/delete"><input type="hidden" name="name" value="${esc(login)}"><button>Try again</button></form>` : ''}
+${stays.length ? `<h2>What stays</h2><ul>${stays.map((s) => `<li><b>${esc(s.what)}</b> (${s.name}${s.until ? `, until ${esc(s.until)}` : ''}). ${esc(s.why)}</li>`).join('')}</ul>` : ''}
+<h2>Not part of this</h2><p>${names(BY_HAND)}. <a href="/your-data">Ask us to delete those</a>.</p><p><a href="/">Back to your account</a></p>`;
+};
 
 // A service did not answer. The person decides; a file with a hole in it is never sent as if it were whole.
 export const partPage = (head, { got, missing }) => `${head('Your data · Flisk Account')}<h1>Not every service answered</h1><ul>${got.map((g) => `<li><b>${g.service.name}</b>: ready</li>`).join('')}${missing.map((s) => `<li><b>${s.name}</b>: no answer</li>`).join('')}</ul>
@@ -38,7 +56,7 @@ export const yourDataPage = (head, esc, download = null) => `${head('Your data �
 <h2>Ask us</h2><p>A person does this by hand. We answer within one month.</p>
 <ul><li><a href="${esc(ASK_COPY)}">Ask for a copy</a></li><li><a href="${esc(ASK_DELETE)}">Ask us to delete it</a></li></ul>
 <p>Both links open a GitHub issue. Send it from the GitHub account you use on Flisk, because that is how we know it is you. <b>The issue is public</b>, so do not write private things in it. We never put your data in the issue: we agree there on a private way to send it.</p>
-<h2>Do it yourself, now</h2><ul><li><a href="https://platform.flisk.si/">Platform</a>: open the account menu, then Delete my data.</li><li><a href="https://ship.flisk.si/">Ship</a>: delete a project on its page.</li><li><a href="/">Your account</a>: disconnect your connections and agents.</li></ul>
+<h2>Do it yourself, now</h2><ul><li><a href="/">Your account</a>: disconnect your connections and agents.</li><li><a href="https://ship.flisk.si/">Ship</a>: delete one project on its page.</li></ul>
 <h2>Which services keep something</h2><ul>${KEEPERS.map(([n, what]) => `<li><b>${esc(n)}</b>: ${esc(what)}</li>`).join('')}</ul>
 <h2>Good to know</h2><ul><li>Deleted is deleted. There is no undo.</li><li>Copies in our provider's own backups stay until they expire.</li><li>What you published through GitHub stays in its public history there.</li></ul>
 <p><a href="/">Back to your account</a></p>`;

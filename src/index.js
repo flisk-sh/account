@@ -2,8 +2,8 @@ import { auth } from './auth.js';
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
-import { BY_HAND, partPage, yourDataPage } from './your-data.js';
-import { askCopy, canAsk, copyFile } from './person-data.js';
+import { BY_HAND, deletedPage, deletePage, partPage, yourDataPage } from './your-data.js';
+import { askCopy, askDelete, canAsk, copyFile } from './person-data.js';
 import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listConnections, listWaiting, mintAppToken, revokeAllConnections } from './connectors.js';
 
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
@@ -181,9 +181,9 @@ export async function handle(req, env, deps = {}) {
   if (url.pathname === '/signin') return auth.start(req, env);
   if (url.pathname === '/auth') {
     if (!auth.ready(env)) return ok(`${HEAD('Flisk Account')}<p>This site is not set up yet.</p>`, 503);
-    const { user } = await auth.done(req, env, now);
+    const { user, next } = await auth.done(req, env, now);
     if (!user) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/signin">Try again</a>.</p>`, 400);
-    return auth.finish(env, user, '/', now);
+    return auth.finish(env, user, next, now);
   }
   if (url.pathname === '/signout') {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
@@ -206,6 +206,18 @@ export async function handle(req, env, deps = {}) {
     return new Response(copyFile(s, copy, BY_HAND, now), {
       headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="flisk-data-${new Date(now).toISOString().slice(0, 10)}.json"`, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' },
     });
+  }
+  // Deleting cannot be undone, so it needs a sign-in from the last hour and the person's GitHub name typed by hand.
+  if (url.pathname === '/your-data/delete') {
+    if (req.method !== 'GET' && req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
+    const s = canAsk(env) ? await auth.read(req, env, now) : null;
+    if (!s) return new Response(null, { status: 303, headers: { location: '/your-data', 'cache-control': 'no-store' } });
+    if (!auth.isFresh(s, 3600, now)) return ok(`${HEAD('Delete your data · Flisk Account')}<h1>Sign in again first</h1><p>Deleting cannot be undone, so we ask you to sign in again when your last sign-in is more than an hour old. Nothing was deleted.</p><p><a href="/signin?next=/your-data/delete"><button>Sign in with Flisk</button></a></p><p><a href="/your-data">Cancel</a></p>`, req.method === 'GET' ? 200 : 403);
+    if (req.method === 'GET') return ok(deletePage(HEAD, esc, s.login));
+    const typed = String((await req.formData().catch(() => new FormData())).get('name') || '').trim().replace(/^@/, '');
+    if (typed.toLowerCase() !== s.login.toLowerCase()) return ok(deletePage(HEAD, esc, s.login, true), 400);
+    const results = await askDelete(env, s, fetchImpl, now);
+    return ok(deletedPage(HEAD, esc, results, s.login), results.every((x) => x.status === 'completed') ? 200 : 502);
   }
   if (url.pathname === '/robots.txt') return ok('User-agent: *\nDisallow: /\n', 200, 'text/plain');
   return ok('not found', 404, 'text/plain');

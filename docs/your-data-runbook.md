@@ -33,6 +33,8 @@ Platform and Ship give their part at once: the person signs in on `account.flisk
 
 ## 4. A deletion
 
+Platform and Ship: the person signs in on `account.flisk.si/your-data`, presses Delete and types their GitHub name. The rest is by hand.
+
 In this order, for each service:
 
 1. Stop what runs or costs money: computers, deploys. If this fails, stop here and fix it.

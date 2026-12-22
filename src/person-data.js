@@ -1,5 +1,5 @@
-// Asks every service that answers for a copy of what it keeps about the signed-in person (connectors ADR 0136).
-// A service is added here once it answers GET /person-data and flisk-sh/secrets lists it for account.
+// Asks every service that answers for a copy of what it keeps about the signed-in person, or to delete it (connectors ADR 0136).
+// A service is added here once it answers /person-data and flisk-sh/secrets lists it for account.
 import { newestKey, signServiceJwt } from './service-jwt.js';
 
 export const SERVICES = [
@@ -7,19 +7,27 @@ export const SERVICES = [
   { id: 'ship', name: 'Ship', origin: 'https://ship.flisk.si' },
 ];
 const TIMEOUT_MS = 10_000;
+// Ship stops computers before it answers a deletion.
+const DELETE_TIMEOUT_MS = 60_000;
 
 // flisk-sh/secrets gives this Worker its key. Before that there is nothing to press.
 export const canAsk = (env) => !!newestKey(env);
 
+// One call: a token for this person, this service and this action, good for 60 seconds. An answer from another service is no answer.
+async function call(env, service, person, { method, action, timeout }, fetchImpl, now) {
+  const { kid, privateKey } = newestKey(env);
+  const token = await signServiceJwt({ iss: 'account', kid, aud: service.origin, login: person.login, githubId: person.id, action, why: 'person' }, privateKey, now / 1000);
+  const res = await fetchImpl(`${service.origin}/person-data`, { method, headers: { authorization: `Bearer ${token}` }, redirect: 'manual', signal: AbortSignal.timeout(timeout) });
+  if (res.status !== 200) throw new Error(`answered ${res.status}`);
+  const body = await res.json();
+  if (body?.service !== service.id) throw new Error('unclear answer');
+  return body;
+}
+
 async function askOne(env, service, person, fetchImpl, now) {
   try {
-    const { kid, privateKey } = newestKey(env);
-    const token = await signServiceJwt({ iss: 'account', kid, aud: service.origin, login: person.login, githubId: person.id, action: 'person_read', why: 'person' }, privateKey, now / 1000);
-    const res = await fetchImpl(`${service.origin}/person-data`, { headers: { authorization: `Bearer ${token}` }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (res.status !== 200) throw new Error(`answered ${res.status}`);
-    const body = await res.json();
-    // An answer in another shape, or from another service, is not a copy of anything.
-    if (body?.service !== service.id || !body.data || typeof body.data !== 'object') throw new Error('unclear answer');
+    const body = await call(env, service, person, { method: 'GET', action: 'person_read', timeout: TIMEOUT_MS }, fetchImpl, now);
+    if (!body.data || typeof body.data !== 'object') throw new Error('unclear answer');
     return { service, at: body.at, data: body.data };
   } catch (err) {
     console.warn(JSON.stringify({ person_data: 'no copy', service: service.id, error: String(err?.message || err).slice(0, 100) }));
@@ -32,6 +40,19 @@ export async function askCopy(env, person, fetchImpl, now) {
   const all = await Promise.all(SERVICES.map((s) => askOne(env, s, person, fetchImpl, now)));
   return { got: all.filter((r) => r.data), missing: all.filter((r) => !r.data).map((r) => r.service) };
 }
+
+async function deleteOne(env, service, person, fetchImpl, now) {
+  try {
+    const { status, stays } = await call(env, service, person, { method: 'DELETE', action: 'person_delete', timeout: DELETE_TIMEOUT_MS }, fetchImpl, now);
+    if (!['completed', 'in_progress'].includes(status) || !Array.isArray(stays)) throw new Error('unclear answer');
+    return { service, status, stays };
+  } catch (err) {
+    console.warn(JSON.stringify({ person_data: 'not deleted', service: service.id, error: String(err?.message || err).slice(0, 100) }));
+    return { service, status: 'failed', stays: [] };
+  }
+}
+// [{service, status: 'completed' | 'in_progress' | 'failed', stays: [{what, why, until}]}]. Asking again does no harm.
+export const askDelete = (env, person, fetchImpl, now) => Promise.all(SERVICES.map((s) => deleteOne(env, s, person, fetchImpl, now)));
 
 // The file a person gets. It says itself what is not in it, because a file outlives the page it came from.
 export const copyFile = (person, { got, missing }, byHand, now) => `${JSON.stringify({

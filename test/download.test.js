@@ -41,8 +41,9 @@ test('the button is there for a signed-in person, and only once this site has it
   expect(await page(env, true)).toContain('action="/your-data/download"');
   const out = await page(env, false);
   expect(out).not.toContain('/your-data/download');
-  expect(out).toContain('href="/signin"');
-  expect(await page({ ...env, [`FS1_KEY_${KID}`]: undefined }, true)).not.toContain('Download now');
+  expect(out).not.toContain('/your-data/delete');
+  expect(out).toContain('href="/signin?next=/your-data"');
+  expect(await page({ ...env, [`FS1_KEY_${KID}`]: undefined }, true)).not.toContain('/your-data/d');
 });
 test('one file with every service, for this GitHub id, and what is not in it', async () => {
   const s = services();
