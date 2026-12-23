@@ -16,25 +16,27 @@ By hand, until the page of [connectors ADR 0136](https://github.com/flisk-sh/con
 | ship | name | `projects`, `user_keys`, `short_names` |
 | fleet | name | `fleet_keys`, `fleet_pods`, `fleet_calls`, `fleet_limits`, `fleet_provider_keys`, `fleet_prefs` |
 | connectors | name | `grants`, `pending`, `fleet_pods`, `auto_repos`, `agent_connections` |
+| business | GitHub id | their sites and plans. It has its own delete |
 | chat | name | `sites`, `videos`, `images`, `ai_settings`, `github_tokens`, `linear_tokens`, `connector_grants`, `pods`, `user_days` |
-| host | name | `host_keys`, `host_provider_keys`, `host_hosts` |
+| host | GitHub id (`host_people`) | `host_keys`, `host_provider_keys`, `host_hosts`, `host_prefs`, `host_people`. Stop the computers first, with the person's hosting key |
 | analytics | name (`owner`) | `sites`, `tokens`, `owner_marks`, `hidden_visits`, and the visits of those sites |
-| inference | not checked yet | `users`, `keys`, `provider_keys`, `key_days`, and more tables that count use |
+| inference | GitHub id (`users.id`) | `users`, `keys`, `provider_keys`, `key_days`, `fallback_days`, `vision_days`, `stt_days`, and the old copy in `kv` |
 | grow | GitHub id (`gh_<id>`) | `users`, `sites`, `plans`, `listings`, `leads`, `feedback`, and the tables of each site |
 | founder | its own user row | `users`, `businesses`, and the tables of each business. It has an export for each business |
 | jobs | GitHub id (`gh_<id>`) | `agents`, `jobs`, `events` |
+| learn | GitHub id | exam results and the questions seen. It has its own delete |
 | login | GitHub id (`identities.subject`, with `provider = 'github'`) | `identities`, `users`. Always delete here **last**: after it, nobody knows whose the other rows are |
 | voto | its own account row | `account`, `listing`, and the tables of each listing |
 
-`account` and `learn` keep nothing about a person on a server. Read the schema of each service again before you start: this table is from 2026-12-22.
+`account` keeps nothing about a person on a server. Read the schema of each service again before you start: this table is from 2026-12-23.
 
 ## 3. A copy
 
-Platform, Ship, Connectors, Chat, Fleet and Login give their part at once: the person signs in on `account.flisk.si/your-data` and presses Download. For the other services, send what each one has, as JSON. **Never send a secret**: say that a key exists and when it was added.
+Platform, Ship, Connectors, Chat, Host, Inference, Fleet and Login give their part at once: the person signs in on `account.flisk.si/your-data` and presses Download. For the other services, send what each one has, as JSON. **Never send a secret**: say that a key exists and when it was added.
 
 ## 4. A deletion
 
-Platform, Ship, Connectors, Chat, Fleet and Login: the person signs in on `account.flisk.si/your-data`, presses Delete and types their GitHub name. The rest is by hand.
+Platform, Ship, Connectors, Chat, Host, Inference, Fleet and Login: the person signs in on `account.flisk.si/your-data`, presses Delete and types their GitHub name. The rest is by hand.
 
 In this order, for each service:
 
@@ -43,7 +45,7 @@ In this order, for each service:
 3. Take public pages offline.
 4. Delete the rows.
 
-Do Fleet after the other services: they stop their computers through it, and it writes that down. Login comes after Fleet, at the very end.
+Do Fleet after the other services: they stop their computers through it, and it writes that down. Host comes after Fleet, because Fleet can run computers on a machine that Host started. Login comes at the very end.
 
 There is no undo, so send the copy first if the person wants one.
 
