@@ -8,6 +8,7 @@ export const SERVICES = [
   { id: 'connectors', name: 'Connectors', origin: 'https://connectors.flisk.si' },
   { id: 'chat', name: 'Chat', origin: 'https://chat.flisk.si' },
   { id: 'fleet', name: 'Fleet', origin: 'https://fleet.flisk.si' },
+  { id: 'login', name: 'Login', origin: 'https://login.flisk.si' },
 ];
 const TIMEOUT_MS = 10_000;
 // Most services stop computers before they answer a deletion.
@@ -54,14 +55,18 @@ async function deleteOne(env, service, person, fetchImpl, now) {
     return { service, status: 'failed', stays: [] };
   }
 }
-// The other services stop their computers through Fleet, and Fleet writes that down. So Fleet deletes last, and only when they are done.
-const LAST = 'fleet';
+// These delete after the others, in this order, each only when all before it are done. The other services stop their computers
+// through Fleet, and Fleet writes that down. After Login nobody knows who the person was.
+const LAST = ['fleet', 'login'];
 // [{service, status: 'completed' | 'in_progress' | 'failed' | 'waiting', stays: [{what, why, until}]}]. Asking again does no harm.
 export async function askDelete(env, person, fetchImpl, now) {
-  const first = await Promise.all(SERVICES.filter((s) => s.id !== LAST).map((s) => deleteOne(env, s, person, fetchImpl, now)));
-  const last = SERVICES.find((s) => s.id === LAST);
-  const done = first.every((r) => r.status === 'completed');
-  return [...first, done ? await deleteOne(env, last, person, fetchImpl, now) : { service: last, status: 'waiting', stays: [] }];
+  const results = await Promise.all(SERVICES.filter((s) => !LAST.includes(s.id)).map((s) => deleteOne(env, s, person, fetchImpl, now)));
+  for (const id of LAST) {
+    const service = SERVICES.find((s) => s.id === id);
+    const done = results.every((r) => r.status === 'completed');
+    results.push(done ? await deleteOne(env, service, person, fetchImpl, now) : { service, status: 'waiting', stays: [] });
+  }
+  return results;
 }
 
 // The file a person gets. It says itself what is not in it, because a file outlives the page it came from.

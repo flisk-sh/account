@@ -28,9 +28,9 @@ test('with the right name every service deletes this GitHub id, and the page say
   const s = services({ ship: () => Response.json({ service: 'ship', status: 'completed', stays: [{ what: 'The name <b>shop</b>', why: 'It is held.', until: '2027-02-14' }] }) });
   const { status, html } = await open({ s, name: ' @Ana ' });
   expect(status).toBe(200);
-  expect(s.seen.at(-1)[0]).toBe('fleet');
+  expect(s.seen.slice(-2).map(([id]) => id)).toEqual(['fleet', 'login']);
   expect(s.seen.sort()).toEqual(asked(['ana', 4242]));
-  expect(html).toContain('<h1>Deleted from Platform, Ship, Connectors, Chat and Fleet</h1>');
+  expect(html).toContain('<h1>Deleted from Platform, Ship, Connectors, Chat, Fleet and Login</h1>');
   expect(html).toContain('The name &lt;b&gt;shop&lt;/b&gt;');
   expect(html).toContain('until 2027-02-14');
   expect(html).toContain('Not part of this');
@@ -70,8 +70,17 @@ test.each([
   expect(html).toContain('<b>Platform</b>: deleted');
   expect(html).toContain(`<b>Ship</b>: ${says}`);
   expect(html).toContain('<b>Fleet</b>: not started');
+  expect(html).toContain('<b>Login</b>: not started');
   expect(s.seen.map(([id]) => id)).not.toContain('fleet');
+  expect(s.seen.map(([id]) => id)).not.toContain('login');
   expect(html).toContain('<input type="hidden" name="name" value="ana"><button>Try again</button>');
+});
+test('Login is not asked when Fleet, which goes before it, could not delete', async () => {
+  const s = services({ fleet: () => new Response('', { status: 502 }) });
+  const { status, html } = await open({ s });
+  expect(status).toBe(502);
+  expect(html).toContain('<b>Login</b>: not started');
+  expect(s.seen.map(([id]) => id)).not.toContain('login');
 });
 test('signed out, without a key, or from another site: no service is asked', async () => {
   const s = services();
