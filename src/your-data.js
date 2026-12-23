@@ -5,6 +5,7 @@ import { SERVICES } from './person-data.js';
 // Keep the list in step with docs/your-data-runbook.md.
 export const KEEPERS = [
   ['Analytics', 'your websites and their visit counts, and your keys'],
+  ['Business', 'your sites and plans'],
   ['Chat', 'the sites, pictures and videos you made, your settings, and connections to GitHub and Linear'],
   ['Connectors', 'the accounts you connected, and what your agents did'],
   ['Fleet', 'your keys, your computers and your settings'],
@@ -13,6 +14,7 @@ export const KEEPERS = [
   ['Host', 'your computers and keys'],
   ['Inference', 'your keys and how much you used'],
   ['Jobs', 'your agents and jobs'],
+  ['Learn', 'your exam results and the questions you saw'],
   ['Login', 'your Flisk user: your GitHub name and number, and the day you last signed in'],
   ['Platform', 'your projects'],
   ['Ship', 'your projects, their addresses, and your keys'],
@@ -35,6 +37,8 @@ const LOSES = { Platform: 'your projects there. Your websites stay as they are.'
   Connectors: 'the accounts you connected, and what your agents did. Agents that use them stop working.',
   Chat: 'your computers there are stopped. The pages, pictures and videos you made go offline, and your settings and connections are deleted.',
   Fleet: 'your computers are stopped, and your keys and settings are deleted. Tools that use a Fleet key stop working.',
+  Host: 'the computers it started are stopped, and your host keys and your keys at hosting companies are deleted.',
+  Inference: 'your Flisk keys stop working, and the key of your own AI provider is deleted.',
   Login: 'your Flisk user. If you sign in again, you get a new one.' };
 // Before a deletion: what goes, a copy first, and the person's own GitHub name typed by hand. wrong: the name did not match.
 export const deletePage = (head, esc, login, wrong = false) => `${head('Delete your data · Flisk Account')}<h1>Delete your data</h1><p>This deletes what ${names(READY)} keep about you, now. <b>There is no undo.</b></p>

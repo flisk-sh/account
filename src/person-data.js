@@ -7,6 +7,8 @@ export const SERVICES = [
   { id: 'ship', name: 'Ship', origin: 'https://ship.flisk.si' },
   { id: 'connectors', name: 'Connectors', origin: 'https://connectors.flisk.si' },
   { id: 'chat', name: 'Chat', origin: 'https://chat.flisk.si' },
+  { id: 'host', name: 'Host', origin: 'https://host.flisk.si' },
+  { id: 'inference', name: 'Inference', origin: 'https://inference.flisk.si' },
   { id: 'fleet', name: 'Fleet', origin: 'https://fleet.flisk.si' },
   { id: 'login', name: 'Login', origin: 'https://login.flisk.si' },
 ];
@@ -56,8 +58,9 @@ async function deleteOne(env, service, person, fetchImpl, now) {
   }
 }
 // These delete after the others, in this order, each only when all before it are done. The other services stop their computers
-// through Fleet, and Fleet writes that down. After Login nobody knows who the person was.
-const LAST = ['fleet', 'login'];
+// through Fleet, and Fleet writes that down. Fleet can run computers on a machine that Host started, so Host takes its machines
+// down only after Fleet. After Login nobody knows who the person was.
+const LAST = ['fleet', 'host', 'login'];
 // [{service, status: 'completed' | 'in_progress' | 'failed' | 'waiting', stays: [{what, why, until}]}]. Asking again does no harm.
 export async function askDelete(env, person, fetchImpl, now) {
   const results = await Promise.all(SERVICES.filter((s) => !LAST.includes(s.id)).map((s) => deleteOne(env, s, person, fetchImpl, now)));
