@@ -5,9 +5,12 @@ import { newestKey, signServiceJwt } from './service-jwt.js';
 export const SERVICES = [
   { id: 'platform', name: 'Platform', origin: 'https://platform.flisk.si' },
   { id: 'ship', name: 'Ship', origin: 'https://ship.flisk.si' },
+  { id: 'connectors', name: 'Connectors', origin: 'https://connectors.flisk.si' },
+  { id: 'chat', name: 'Chat', origin: 'https://chat.flisk.si' },
+  { id: 'fleet', name: 'Fleet', origin: 'https://fleet.flisk.si' },
 ];
 const TIMEOUT_MS = 10_000;
-// Ship stops computers before it answers a deletion.
+// Most services stop computers before they answer a deletion.
 const DELETE_TIMEOUT_MS = 60_000;
 
 // flisk-sh/secrets gives this Worker its key. Before that there is nothing to press.
@@ -51,8 +54,15 @@ async function deleteOne(env, service, person, fetchImpl, now) {
     return { service, status: 'failed', stays: [] };
   }
 }
-// [{service, status: 'completed' | 'in_progress' | 'failed', stays: [{what, why, until}]}]. Asking again does no harm.
-export const askDelete = (env, person, fetchImpl, now) => Promise.all(SERVICES.map((s) => deleteOne(env, s, person, fetchImpl, now)));
+// The other services stop their computers through Fleet, and Fleet writes that down. So Fleet deletes last, and only when they are done.
+const LAST = 'fleet';
+// [{service, status: 'completed' | 'in_progress' | 'failed' | 'waiting', stays: [{what, why, until}]}]. Asking again does no harm.
+export async function askDelete(env, person, fetchImpl, now) {
+  const first = await Promise.all(SERVICES.filter((s) => s.id !== LAST).map((s) => deleteOne(env, s, person, fetchImpl, now)));
+  const last = SERVICES.find((s) => s.id === LAST);
+  const done = first.every((r) => r.status === 'completed');
+  return [...first, done ? await deleteOne(env, last, person, fetchImpl, now) : { service: last, status: 'waiting', stays: [] }];
+}
 
 // The file a person gets. It says itself what is not in it, because a file outlives the page it came from.
 export const copyFile = (person, { got, missing }, byHand, now) => `${JSON.stringify({

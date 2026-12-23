@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
+import { SERVICES } from '../src/person-data.js';
 import { BY_HAND } from '../src/your-data.js';
-import { env, fakeServices, KEY, NOW, ORIGIN, quiet } from './services.js';
+import { asked, env, fakeServices, KEY, NOW, ORIGIN, quiet } from './services.js';
 import { sessionCookie } from './session.js';
 
 const MINUTE = 60_000;
@@ -27,8 +28,9 @@ test('with the right name every service deletes this GitHub id, and the page say
   const s = services({ ship: () => Response.json({ service: 'ship', status: 'completed', stays: [{ what: 'The name <b>shop</b>', why: 'It is held.', until: '2027-02-14' }] }) });
   const { status, html } = await open({ s, name: ' @Ana ' });
   expect(status).toBe(200);
-  expect(s.seen.sort()).toEqual([['platform', 'ana', 4242], ['ship', 'ana', 4242]]);
-  expect(html).toContain('<h1>Deleted from Platform and Ship</h1>');
+  expect(s.seen.at(-1)[0]).toBe('fleet');
+  expect(s.seen.sort()).toEqual(asked(['ana', 4242]));
+  expect(html).toContain('<h1>Deleted from Platform, Ship, Connectors, Chat and Fleet</h1>');
   expect(html).toContain('The name &lt;b&gt;shop&lt;/b&gt;');
   expect(html).toContain('until 2027-02-14');
   expect(html).toContain('Not part of this');
@@ -50,7 +52,7 @@ test('a sign-in older than an hour must be renewed first, and comes back here', 
     expect(html).not.toContain('<form');
   }
   expect((await open({ s, age: 59 * MINUTE })).status).toBe(200);
-  expect(s.seen.length).toBe(2);
+  expect(s.seen.length).toBe(SERVICES.length);
   const start = await handle(new Request(`${ORIGIN}/signin?next=/your-data/delete`), env);
   expect(decodeURIComponent(start.headers.get('set-cookie'))).toContain('./your-data/delete;');
 });
@@ -59,13 +61,16 @@ test.each([
   ['no answer', () => { throw new Error('timeout'); }, 'could not'],
   ['another shape', () => Response.json({ service: 'ship', status: 'done' }), 'could not'],
   ['another service', () => Response.json({ service: 'platform', status: 'completed', stays: [] }), 'could not'],
-  ['still working', () => Response.json({ service: 'ship', status: 'in_progress', stays: [] }), 'still working'],
+  ['still working', () => Response.json({ service: 'ship', status: 'in_progress', stays: [] }), 'not finished'],
 ])('%s from one service is never called deleted, and can be tried again', async (_, ship, says) => {
-  const { status, html } = await open({ s: services({ ship }) });
+  const s = services({ ship });
+  const { status, html } = await open({ s });
   expect(status).toBe(502);
   expect(html).toContain('Not everything is deleted yet');
   expect(html).toContain('<b>Platform</b>: deleted');
   expect(html).toContain(`<b>Ship</b>: ${says}`);
+  expect(html).toContain('<b>Fleet</b>: not started');
+  expect(s.seen.map(([id]) => id)).not.toContain('fleet');
   expect(html).toContain('<input type="hidden" name="name" value="ana"><button>Try again</button>');
 });
 test('signed out, without a key, or from another site: no service is asked', async () => {

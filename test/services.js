@@ -11,6 +11,9 @@ const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']
 const pub = { FS1_PUB_ACCOUNT_202612221500: b64u(await crypto.subtle.exportKey('raw', pair.publicKey)) };
 export const env = { PUBLIC_ORIGIN: ORIGIN, LOGIN_ORIGIN: 'https://login.flisk.si', SESSION_SECRET: 'long-secret', [KEY]: b64u(await crypto.subtle.exportKey('pkcs8', pair.privateKey)) };
 
+// What each service was asked, sorted by name.
+export const asked = (who, ids = SERVICES.map((s) => s.id)) => [...ids].sort((a, b) => a.localeCompare(b)).map((id) => [id, ...who]);
+
 // They accept one method with a token for one action. answer(id) is what each says, over[id]() what one says instead.
 export function fakeServices({ method, action, answer }, over = {}) {
   const seen = [];
