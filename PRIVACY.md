@@ -20,6 +20,10 @@ GEL found nothing here in the code it can read.
 
 Sign-in goes through login.flisk.si (GitHub).
 
+## Fonts
+
+Pages use the typeface Flisk Sans. It loads from GitHub (raw.githubusercontent.com, with its stylesheet from flisk.si), so GitHub receives your IP address.
+
 ## What is public
 
 GEL found nothing here in the code it can read.
