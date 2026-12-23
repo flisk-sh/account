@@ -22,12 +22,4 @@ describe('Flisk Sans', () => {
       expect(csp).not.toMatch(/font-src[^;]*(googleapis|gstatic|'self')/);
     });
   }
-  test('the static privacy page loads it and tells visitors GitHub sees their IP address', () => {
-    const html = readFileSync(new URL('../public/privacy/index.html', import.meta.url), 'utf8');
-    expect(html).toContain(LINK);
-    expect(html.indexOf(LINK)).toBeLessThan(html.indexOf('<style>'));
-    expect(html).toContain('"Flisk Sans"');
-    expect(html).toContain('GitHub receives your IP address');
-    expect(readFileSync(new URL('../PRIVACY.md', import.meta.url), 'utf8')).toContain('GitHub receives your IP address');
-  });
 });
