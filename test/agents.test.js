@@ -13,7 +13,7 @@ const AGENTS = { agents: [{ id: 'c1', name: 'Claude', connectors: ['maps', 'gith
 const WAITING = { waiting: [{ id: 'p1', connector: 'github', action: 'issue_create', summary: 'Create an issue "<b>x</b>"', created: SEC - 60, expires: SEC + 540 }] };
 
 // Connectors, as a stub: every request is logged with the claims of its token.
-function connectors({ agents = AGENTS, waiting = WAITING, approve = 200, disconnected = 1 } = {}) {
+function connectors({ agents = AGENTS, waiting = WAITING, approve = 200, refuse = 200, disconnected = 1 } = {}) {
   const calls = [];
   const fetchImpl = async (url, init = {}) => {
     const u = new URL(String(url));
@@ -22,6 +22,7 @@ function connectors({ agents = AGENTS, waiting = WAITING, approve = 200, disconn
     const json = (b, status = 200) => new Response(JSON.stringify(b), { status });
     if (u.pathname === '/api/agents') return json(agents);
     if (u.pathname === '/api/pending') return json(waiting);
+    if (u.pathname.endsWith('/refuse')) return json({}, refuse);
     if (u.pathname.startsWith('/api/pending/')) return json({}, approve);
     if (u.pathname === '/api/agents/disconnect') return json({ disconnected });
     if (u.pathname === '/api/connections') return json({ connections: [] });
@@ -61,10 +62,11 @@ describe('Agents on /', () => {
 });
 
 describe('/waiting', () => {
-  test('shows the summary, escaped, with an Approve button', async () => {
+  test('shows the summary, escaped, with Approve and Refuse', async () => {
     const html = await (await send('/waiting', { fetchImpl: connectors().fetchImpl })).text();
     expect(html).toContain('Create an issue &quot;&lt;b&gt;x&lt;/b&gt;&quot;');
     expect(html).toContain('action="/waiting/approve"');
+    expect(html).toContain('<button formaction="/waiting/refuse">Refuse</button>');
     expect(html).toContain('10 minutes');
   });
 
@@ -85,6 +87,32 @@ describe('/waiting', () => {
       expect(res.status).toBe(409);
       expect(await res.text()).toContain(word);
     }
+  });
+
+  test('Refuse mints an approve token at click time, calls refuse once and never approve', async () => {
+    const c = connectors();
+    const res = await send('/waiting/refuse', { method: 'POST', form: { id: 'p1' }, fetchImpl: c.fetchImpl });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('Refused.');
+    const post = c.calls.filter((x) => x.method === 'POST');
+    expect(post.map((x) => x.path)).toEqual(['/api/pending/p1/refuse']);
+    expect(post[0].claims).toMatchObject({ app: 'account', login: 'odykyi', scopes: ['approve'] });
+  });
+
+  test('a refusal that did not count is said plainly', async () => {
+    for (const [refuse, word] of [[410, 'may have run'], [404, 'Not found'], [500, 'may still be waiting']]) {
+      const res = await send('/waiting/refuse', { method: 'POST', form: { id: 'p1' }, fetchImpl: connectors({ refuse }).fetchImpl });
+      expect(res.status).toBe(409);
+      expect(await res.text()).toContain(word);
+    }
+  });
+
+  test('signed out, or a GET, refuses nothing', async () => {
+    const c = connectors();
+    const out = await send('/waiting/refuse', { method: 'POST', form: { id: 'p1' }, fetchImpl: c.fetchImpl, cookie: '' });
+    expect([out.status, out.headers.get('location')]).toEqual([302, '/']);
+    expect((await send('/waiting/refuse', { fetchImpl: c.fetchImpl })).status).toBe(405);
+    expect(c.calls.length).toBe(0);
   });
 
   test('signed out, or a GET on approve, changes nothing', async () => {

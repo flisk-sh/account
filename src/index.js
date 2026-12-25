@@ -4,7 +4,7 @@ import { DOCS_HTML } from './docs.js';
 import { withSecurityHeaders } from './security-headers.js';
 import { BY_HAND, deletedPage, deletePage, partPage, yourDataPage } from './your-data.js';
 import { askCopy, askDelete, canAsk, copyFile } from './person-data.js';
-import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listConnections, listWaiting, mintAppToken, revokeAllConnections } from './connectors.js';
+import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listConnections, listWaiting, mintAppToken, refuseWaiting, revokeAllConnections } from './connectors.js';
 
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -64,11 +64,11 @@ async function agentsSection(env, s, fetchImpl, now) {
   return `${link}<h2>Agents</h2><ul>${rows}</ul>${all}`;
 }
 
-// The page of changes waiting for a yes: what the agent wants to do, in the words the connector wrote, and one button each.
+// The page of changes waiting for a yes: what the agent wants to do, in the words the connector wrote, with Approve and Refuse.
 function waitingPage(list, notice = '', now = Date.now()) {
   const rows = list.map((w) => `<li><b>${esc(w.summary || `${w.connector}: ${w.action}`)}</b><br>${esc(w.connector)} · ${esc(w.action)}${w.expires ? ` · waits until ${esc(new Date(w.expires * 1000).toISOString().slice(11, 16))} UTC` : ''}
-<form method="post" action="/waiting/approve"><input type="hidden" name="id" value="${esc(w.id)}"><button>Approve</button></form></li>`).join('');
-  return `${HEAD('Waiting changes · Flisk Account')}<h1>Waiting changes</h1>${notice}<p>An outside agent asked for these. Nothing runs until you approve it, and a change expires 10 minutes after it was asked for.</p>${list.length ? `<ul>${rows}</ul>` : '<p>Nothing is waiting.</p>'}<p><a href="/">Back to your account</a></p>`;
+<form method="post" action="/waiting/approve"><input type="hidden" name="id" value="${esc(w.id)}"><button>Approve</button> <button formaction="/waiting/refuse">Refuse</button></form></li>`).join('');
+  return `${HEAD('Waiting changes · Flisk Account')}<h1>Waiting changes</h1>${notice}<p>An outside agent asked for these. Nothing runs until you approve it. A change you refuse never runs, and the agent is told. A change expires 10 minutes after it was asked for.</p>${list.length ? `<ul>${rows}</ul>` : '<p>Nothing is waiting.</p>'}<p><a href="/">Back to your account</a></p>`;
 }
 
 // A connection the visitor can start from this page: an OAuth or user-key one that is not connected yet.
@@ -133,7 +133,7 @@ export async function handle(req, env, deps = {}) {
     if (!c || !canConnect(c)) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
     return ok(connectPage(env, c, await mintAppToken(env.CONNECTORS_APP_SECRET, s.login, ['manage'], now)));
   }
-  if (url.pathname === '/waiting' || url.pathname === '/waiting/approve' || url.pathname === '/agents/disconnect') {
+  if (url.pathname === '/waiting' || url.pathname === '/waiting/approve' || url.pathname === '/waiting/refuse' || url.pathname === '/agents/disconnect') {
     const posting = url.pathname !== '/waiting';
     if (req.method !== (posting ? 'POST' : 'GET')) return ok('Method Not Allowed', 405, 'text/plain');
     const s = await auth.read(req, env, now);
@@ -150,8 +150,13 @@ export async function handle(req, env, deps = {}) {
         const n = await disconnectAgents(env, s.login, every ? { all: true } : { id }, fetchImpl, now);
         return new Response(null, { status: 303, headers: { location: `/?revoked=${Math.min(n, 9999)}`, 'cache-control': 'no-store' } });
       }
-      // Approve: the token is minted now, for this one click.
+      // Approve or refuse: the token is minted now, for this one click.
       if (!id) return new Response(null, { status: 302, headers: { location: '/waiting', 'cache-control': 'no-store' } });
+      if (url.pathname === '/waiting/refuse') {
+        const { status } = await refuseWaiting(env, s.login, id, fetchImpl, now);
+        const notice = status === 200 ? '<p><b>Refused.</b> Nothing was changed, and the agent is told.</p>' : status === 410 ? '<p><b>Too late.</b> It expired, or it was already approved and may have run.</p>' : status === 404 ? '<p><b>Not found.</b> It may have been disconnected.</p>' : '<p><b>It did not work.</b> The change may still be waiting. Try again.</p>';
+        return ok(waitingPage(await listWaiting(env, s.login, fetchImpl, now).catch(() => []), notice, now), status === 200 ? 200 : 409);
+      }
       const { status } = await approveWaiting(env, s.login, id, fetchImpl, now);
       const notice = status === 200 ? '<p><b>Done.</b> The change was made.</p>' : status === 410 ? '<p><b>Too late.</b> It expired or was already used. Ask the agent again.</p>' : status === 404 ? '<p><b>Not found.</b> It may have been disconnected.</p>' : '<p><b>It did not work.</b> Nothing was changed that you can rely on; check the connector before trying again.</p>';
       return ok(waitingPage(await listWaiting(env, s.login, fetchImpl, now).catch(() => []), notice, now), status === 200 ? 200 : 409);
