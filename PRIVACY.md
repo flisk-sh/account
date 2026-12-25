@@ -1,6 +1,6 @@
 # Privacy
 
-<!-- gel:privacy facts=d7851daa -->
+<!-- gel:privacy facts=a73e1a55 -->
 
 This page says what this app stores and who it talks to. GEL wrote it from what the code does, so it only lists what the code shows. Where GEL could not read a fact, the page says so.
 
@@ -10,7 +10,10 @@ GEL found no database tables, bindings or browser storage keys in the code it ca
 
 ## Cookies
 
-GEL found no cookie names in the code it can read. This does not mean no cookie is set: a name built at run time is unread.
+The app sets these cookies:
+
+- `__Host-flisk_account`: kept for 30 days
+- `__Host-flisk_account_state`: kept for 600 seconds
 
 ## Other services
 
@@ -32,4 +35,6 @@ GEL found nothing here in the code it can read.
 
 Questions or a request to remove your data: open an issue at https://github.com/flisk-sh/account/issues.
 
-Last generated: 2026-12-23
+Last generated: 2026-12-25
+
+<!-- gel:wrote 0431cd8e 399c5dee 54135730 0f84031c 3ec476a8 9850c2ca 97c7217d a086ecfa 6678c2c7 752380ae d8c3c23a 780c9a20 84cb2cdf 21a7eeaf 834b1946 f3f89b96 79737c4f 34c62b74 a6263196 -->
