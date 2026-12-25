@@ -103,6 +103,12 @@ export async function approveWaiting(env, login, id, fetchImpl = fetch, now = Da
   return { status: res.status };
 }
 
+// Refuses one waiting change, so that it never runs (connectors ADR 0156). 200 refused, 410 too late, 404 not yours.
+export async function refuseWaiting(env, login, id, fetchImpl = fetch, now = Date.now()) {
+  const res = await call(env, login, ['approve'], 'POST', `/api/pending/${encodeURIComponent(id)}/refuse`, fetchImpl, now);
+  return { status: res.status };
+}
+
 // Disconnects one agent by id, or every agent with { all: true }. Returns how many were disconnected.
 export async function disconnectAgents(env, login, target, fetchImpl = fetch, now = Date.now()) {
   const res = await call(env, login, ['manage'], 'POST', '/api/agents/disconnect', fetchImpl, now, target);
