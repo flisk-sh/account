@@ -32,7 +32,7 @@ function connectors({ agents = AGENTS, waiting = WAITING, approve = 200, refuse 
 }
 const session = async () => sessionCookie('odykyi', NOW);
 const send = async (path, { method = 'GET', form, fetchImpl, cookie } = {}) =>
-  handle(new Request('https://account.flisk.si' + path, { method, headers: { origin: 'https://account.flisk.si', cookie: cookie ?? (await session()), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) }, body: form ? new URLSearchParams(form) : undefined }), env, { fetch: fetchImpl, now: NOW });
+  handle(new Request('https://account.flisk.si' + path + (method === 'POST' ? '?as=4242' : ''), { method, headers: { origin: 'https://account.flisk.si', cookie: cookie ?? (await session()), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) }, body: form ? new URLSearchParams(form) : undefined }), env, { fetch: fetchImpl, now: NOW });
 
 describe('Agents on /', () => {
   test('lists each agent with its connectors, last use, calls today and what it did', async () => {
@@ -42,7 +42,7 @@ describe('Agents on /', () => {
     expect(html).toContain('<b>Claude</b> · maps, github');
     expect(html).toContain('Last used 10 min ago · 12 calls today');
     expect(html).toContain('10 min ago · maps · places · 200');
-    expect(html).toContain('action="/agents/disconnect"');
+    expect(html).toContain('action="/agents/disconnect?as=4242"');
     expect(html).toContain('1 change waiting for you');
   });
 
@@ -65,8 +65,8 @@ describe('/waiting', () => {
   test('shows the summary, escaped, with Approve and Refuse', async () => {
     const html = await (await send('/waiting', { fetchImpl: connectors().fetchImpl })).text();
     expect(html).toContain('Create an issue &quot;&lt;b&gt;x&lt;/b&gt;&quot;');
-    expect(html).toContain('action="/waiting/approve"');
-    expect(html).toContain('<button formaction="/waiting/refuse">Refuse</button>');
+    expect(html).toContain('action="/waiting/approve?as=4242"');
+    expect(html).toContain('<button formaction="/waiting/refuse?as=4242">Refuse</button>');
     expect(html).toContain('10 minutes');
   });
 

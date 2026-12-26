@@ -9,12 +9,12 @@ const services = (over) => fakeServices({ method: 'GET', action: 'person_read', 
 const cookie = () => sessionCookie('ana', NOW);
 async function press({ s = services(), body, signedIn = true, method = 'POST', e = env } = {}) {
   const headers = { origin: ORIGIN, ...(signedIn && { cookie: await cookie() }), ...(body && { 'content-type': 'application/x-www-form-urlencoded' }) };
-  return quiet(() => handle(new Request(`${ORIGIN}/your-data/download`, { method, headers, body }), e, { fetch: s.fetch, now: NOW }));
+  return quiet(() => handle(new Request(`${ORIGIN}/your-data/download${method === 'POST' ? '?as=4242' : ''}`, { method, headers, body }), e, { fetch: s.fetch, now: NOW }));
 }
 const page = async (e, signedIn) => (await handle(new Request(`${ORIGIN}/your-data`, { headers: signedIn ? { cookie: await cookie() } : {} }), e, { now: NOW })).text();
 
 test('the button is there for a signed-in person, and only once this site has its key', async () => {
-  expect(await page(env, true)).toContain('action="/your-data/download"');
+  expect(await page(env, true)).toContain('action="/your-data/download?as=4242"');
   const out = await page(env, false);
   expect(out).not.toContain('/your-data/download');
   expect(out).not.toContain('/your-data/delete');

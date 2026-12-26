@@ -69,11 +69,11 @@ describe('My connections on /', () => {
   test('only oauth or user-key connections that are not connected get a Connect form', async () => {
     const { fetchImpl } = stub(json(LIST));
     const { html } = await home(base, fetchImpl);
-    expect(html).toContain('action="/connect/github"');
-    expect(html).toContain('action="/connect/linear"');
-    expect(html).toContain('action="/connect/openai"');
-    expect(html).not.toContain('action="/connect/thor"');
-    expect(html).not.toContain('action="/connect/fleet"');
+    expect(html).toContain('action="/connect/github?as=4242"');
+    expect(html).toContain('action="/connect/linear?as=4242"');
+    expect(html).toContain('action="/connect/openai?as=4242"');
+    expect(html).not.toContain('action="/connect/thor?as=4242"');
+    expect(html).not.toContain('action="/connect/fleet?as=4242"');
   });
   test('the home page holds no app token: Connect posts to this Worker', async () => {
     const { fetchImpl } = stub(json(LIST));
@@ -84,7 +84,7 @@ describe('My connections on /', () => {
   });
   test('Connect mints a fresh manage token and renders it in a hidden field, never in the URL', async () => {
     const { fetchImpl } = stub(json(LIST));
-    const res = await handle(new Request('https://account.flisk.si/connect/linear', { method: 'POST', headers: { origin: 'https://account.flisk.si', cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: NOW });
+    const res = await handle(new Request('https://account.flisk.si/connect/linear?as=4242', { method: 'POST', headers: { origin: 'https://account.flisk.si', cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: NOW });
     expect(res.status).toBe(200);
     const html = await res.text();
     const form = /<form method="post" action="([^"]+)">(.*?)<\/form>/.exec(html);
@@ -106,7 +106,7 @@ describe('My connections on /', () => {
     // The page is rendered at NOW; the visitor clicks Connect 125 seconds later.
     await handle(new Request('https://account.flisk.si/', { headers: { cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: NOW });
     const later = NOW + 125_000;
-    const res = await handle(new Request('https://account.flisk.si/connect/github', { method: 'POST', headers: { origin: 'https://account.flisk.si', cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: later });
+    const res = await handle(new Request('https://account.flisk.si/connect/github?as=4242', { method: 'POST', headers: { origin: 'https://account.flisk.si', cookie: await cookieFor() } }), base, { fetch: fetchImpl, now: later });
     expect(res.status).toBe(200);
     const hidden = /name="t" value="([^"]+)"/.exec(await res.text());
     expect(hidden).not.toBeNull();
@@ -118,11 +118,11 @@ describe('My connections on /', () => {
     const { fetchImpl, calls } = stub(json(LIST));
     const cookie = await cookieFor();
     for (const path of ['/connect/nope', '/connect/thor', '/connect/fleet']) {
-      const res = await handle(new Request(`https://account.flisk.si${path}`, { method: 'POST', headers: { origin: 'https://account.flisk.si', cookie } }), base, { fetch: fetchImpl, now: NOW });
+      const res = await handle(new Request(`https://account.flisk.si${path}?as=4242`, { method: 'POST', headers: { origin: 'https://account.flisk.si', cookie } }), base, { fetch: fetchImpl, now: NOW });
       expect(res.status).toBe(302);
       expect(res.headers.get('location')).toBe('/');
     }
-    const signedOut = await handle(new Request('https://account.flisk.si/connect/linear', { method: 'POST', headers: { origin: 'https://account.flisk.si' } }), base, { fetch: fetchImpl, now: NOW });
+    const signedOut = await handle(new Request('https://account.flisk.si/connect/linear?as=4242', { method: 'POST', headers: { origin: 'https://account.flisk.si' } }), base, { fetch: fetchImpl, now: NOW });
     expect(signedOut.status).toBe(302);
     const get = await handle(new Request('https://account.flisk.si/connect/linear', { headers: { cookie } }), base, { fetch: fetchImpl, now: NOW });
     expect(get.status).toBe(405);
@@ -167,7 +167,7 @@ describe('My connections on /', () => {
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).toContain('&lt;b&gt;weird&lt;/b&gt;');
     expect(html).not.toContain('<b>weird</b>');
-    expect(html).toContain('action="/connect/x%22%3E%3Cscript%3E"');
+    expect(html).toContain('action="/connect/x%22%3E%3Cscript%3E?as=4242"');
   });
 });
 
@@ -184,14 +184,14 @@ function routed({ list = json(LIST), revoke = json({ revoked: 3 }) } = {}) {
   return { fetchImpl, calls };
 }
 const signedIn = async (login = 'odykyi') => ({ cookie: await sessionCookie(login, NOW) });
-const post = async (path, { cookie, ...rest } = {}) => new Request(`https://account.flisk.si${path}`, { method: 'POST', headers: { origin: 'https://account.flisk.si', ...(cookie && { cookie }) }, ...rest });
+const post = async (path, { cookie, ...rest } = {}) => new Request(`https://account.flisk.si${path}?as=4242`, { method: 'POST', headers: { origin: 'https://account.flisk.si', ...(cookie && { cookie }) }, ...rest });
 
 describe('Disconnect all', () => {
   test('the home page offers Disconnect all, a form that posts to /disconnect with no token in it', async () => {
     const { fetchImpl } = routed();
     const { html } = await home(base, fetchImpl);
-    expect(html).toContain('<form method="post" action="/disconnect"><button>Disconnect all</button></form>');
-    const disconnectForm = /<form method="post" action="\/disconnect">.*?<\/form>/.exec(html)[0];
+    expect(html).toContain('<form method="post" action="/disconnect?as=4242"><button>Disconnect all</button></form>');
+    const disconnectForm = /<form method="post" action="\/disconnect\?as=4242">.*?<\/form>/.exec(html)[0];
     expect(disconnectForm).not.toContain('fa1.');
     expect(disconnectForm).not.toContain('name="t"');
   });
@@ -214,7 +214,7 @@ describe('Disconnect all', () => {
     const html = await res.text();
     expect(html).toContain('Disconnect all?');
     expect(html).toContain('<li>Thor</li>');
-    expect(html).toContain('<form method="post" action="/disconnect/confirm"><button>Yes, disconnect all</button></form>');
+    expect(html).toContain('<form method="post" action="/disconnect/confirm?as=4242"><button>Yes, disconnect all</button></form>');
     expect(calls.some((c) => c.url.endsWith('/api/revoke-all'))).toBe(false);
   });
   test('no Disconnect all and an empty confirmation when every connector is not_connected or available', async () => {
