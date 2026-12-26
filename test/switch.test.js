@@ -9,7 +9,7 @@ const env = { PUBLIC_ORIGIN: ORIGIN, SESSION_SECRET: 'long-secret', LOGIN_PUBLIC
 const cookieOf = async (login, id) => (await auth.cookie(env, { login, id })).split(';')[0];
 const SITES = [
   { name: 'Ship', url: 'https://ship.flisk.si', signIn: '/auth/start', switching: true },
-  { name: 'Learn', url: 'https://learn.flisk.si', signIn: '/auth/login', switching: false },
+  { name: 'Learn', url: 'https://learn.flisk.si', signIn: '/auth/login', switching: false, note: 'Our <own> people only' },
   { name: 'Tools', url: 'https://tools.flisk.si', signIn: null },
   { name: 'Bad', url: 'javascript:alert(1)', signIn: '/x' },
 ];
@@ -57,9 +57,9 @@ test('every form of a signed-in page carries the account', async () => {
 
 test('the sites come from login, and a site that is not on Flisk Login or has a bad address is left out', async () => {
   const html = await (await send('/', await cookieOf('ana', 1), net().fetchImpl)).text();
-  expect(html).toContain('works on these 2 sites');
+  expect(html).toContain('on these 2 sites');
   expect(html).toContain('<a href="https://ship.flisk.si/">Ship</a> · you can switch account there');
-  expect(html).toContain('<a href="https://learn.flisk.si/">Learn</a></li>');
+  expect(html).toContain('<a href="https://learn.flisk.si/">Learn</a> · Our &lt;own&gt; people only</li>');
   expect(html).not.toContain('javascript:');
   expect(html).not.toContain('Tools');
 });
