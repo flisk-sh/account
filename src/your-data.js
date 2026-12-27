@@ -17,6 +17,7 @@ export const KEEPERS = [
   ['Learn', 'your exam results and the questions you saw'],
   ['Login', 'your Flisk user: your GitHub name and number, and the day you last signed in'],
   ['Platform', 'your projects'],
+  ['Search', 'your keys, how many calls you made each day, and the sites you added'],
   ['Ship', 'your projects, their addresses, and your keys'],
   ['Voto', 'your account and your listings'],
 ];
@@ -39,6 +40,7 @@ const LOSES = { Platform: 'your projects there. Your websites stay as they are.'
   Fleet: 'your computers are stopped, and your keys and settings are deleted. Tools that use a Fleet key stop working.',
   Host: 'the computers it started are stopped, and your host keys and your keys at hosting companies are deleted.',
   Inference: 'your Flisk keys stop working, and the key of your own AI provider is deleted.',
+  Search: 'your search keys stop working, and your sites and their pages leave its index. A site that somebody else added too stays.',
   Login: 'your Flisk user. If you sign in again, you get a new one.' };
 // Before a deletion: what goes, a copy first, and the person's own GitHub name typed by hand. wrong: the name did not match.
 export const deletePage = (head, esc, login, wrong = false) => `${head('Delete your data · Flisk Account')}<h1>Delete your data</h1><p>This deletes what ${names(READY)} keep about you, now. <b>There is no undo.</b></p>

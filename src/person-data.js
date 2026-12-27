@@ -9,6 +9,7 @@ export const SERVICES = [
   { id: 'chat', name: 'Chat', origin: 'https://chat.flisk.si' },
   { id: 'host', name: 'Host', origin: 'https://host.flisk.si' },
   { id: 'inference', name: 'Inference', origin: 'https://inference.flisk.si' },
+  { id: 'search', name: 'Search', origin: 'https://search.flisk.si' },
   { id: 'fleet', name: 'Fleet', origin: 'https://fleet.flisk.si' },
   { id: 'login', name: 'Login', origin: 'https://login.flisk.si' },
 ];

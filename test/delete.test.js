@@ -30,7 +30,7 @@ test('with the right name every service deletes this GitHub id, and the page say
   expect(status).toBe(200);
   expect(s.seen.slice(-3).map(([id]) => id)).toEqual(['fleet', 'host', 'login']);
   expect(s.seen.sort()).toEqual(asked(['ana', 4242]));
-  expect(html).toContain('<h1>Deleted from Platform, Ship, Connectors, Chat, Host, Inference, Fleet and Login</h1>');
+  expect(html).toContain('<h1>Deleted from Platform, Ship, Connectors, Chat, Host, Inference, Search, Fleet and Login</h1>');
   expect(html).toContain('The name &lt;b&gt;shop&lt;/b&gt;');
   expect(html).toContain('until 2027-02-14');
   expect(html).toContain('Not part of this');
