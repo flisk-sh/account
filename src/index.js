@@ -128,7 +128,7 @@ async function route(req, env, deps) {
     // After "Disconnect all" the redirect carries only the count, and only a plain number is shown.
     const revoked = url.searchParams.get('revoked');
     const notice = /^\d{1,4}$/.test(revoked ?? '') ? `<p>Disconnected ${Number(revoked)} connection${Number(revoked) === 1 ? '' : 's'}.</p>` : '';
-    const removed = url.searchParams.get('removed') === '1' ? '<p>Removed. The agent cannot use it any more.</p>' : '';
+    const removed = url.searchParams.get('removed') === '1' ? '<p>Removed. The agent cannot use it any more. A change it asked for before still waits for your yes.</p>' : '';
     return ok(page(s, await sites, notice + removed + connections));
   }
   if (url.pathname.startsWith('/connect/')) {

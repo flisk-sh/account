@@ -127,7 +127,7 @@ export async function askAgentConnector(env, login, id, connector, fetchImpl = f
   if (!a?.id || !c?.name) throw new Error('connectors answered without an agent');
   const list = (v) => (Array.isArray(v) ? v : []).map((x) => text(x, 120));
   return {
-    agent: { id: text(a.id, 64), name: text(a.name, 80), connectors: list(a.connectors), created: Number(a.created) || 0 },
+    agent: { id: text(a.id, 64), name: text(a.name, 80), connectors: list(a.connectors), created: Number(a.created) || 0, local: a.local === true },
     connector: { name: text(c.name, 64), title: text(c.title, 80), about: text(c.about, 300), othersData: text(c.others_data, 300), others: list(c.others) },
   };
 }

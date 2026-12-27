@@ -17,6 +17,7 @@ function connectors({ asked = ASKED, ask = 200, change = 200, agents = [] } = {}
     if (u.origin !== 'https://connectors.flisk.si') return new Response('key');
     calls.push({ method: init.method, path: u.pathname + u.search, claims: claimsOf(init), body: init.body && JSON.parse(init.body) });
     const json = (b, status = 200) => new Response(JSON.stringify(b), { status });
+    if (init.method === 'POST' && change === 'away') throw new Error('timeout');
     if (u.pathname === '/api/agents/connectors') return init.method === 'GET' ? json(ask === 200 ? asked : { error: 'x' }, ask) : json({}, change);
     if (u.pathname === '/api/agents') return json({ agents });
     if (u.pathname === '/api/pending') return json({ waiting: [] });
@@ -47,6 +48,11 @@ describe('the question', () => {
     expect(html).not.toMatch(/checked/);
     const more = await send('/agents/add?agent=c1&connector=analytics', connectors({ asked: { ...OTHERS, agent: { ...OTHERS.agent, connectors: ['analytics'] } } }));
     expect(more.html).toContain('Let Claude see more of Analytics?');
+  });
+  test('says where the answers of an app on the person\'s own computer go', async () => {
+    const { html } = await send(LINK, connectors({ asked: { ...ASKED, agent: { ...ASKED.agent, name: 'An app on your computer', local: true } } }));
+    expect(html).toContain('goes to that app');
+    expect(html).not.toContain('company that runs An app');
   });
   test('says so when the agent has it already', async () => {
     const { html } = await send(LINK, connectors({ asked: { ...ASKED, agent: { ...ASKED.agent, connectors: ['ship'] } } }));
@@ -97,10 +103,11 @@ describe('the answer', () => {
     expect(c.changes()).toEqual([]);
   });
   test('a change that did not count is not called done', async () => {
-    for (const [change, status] of [[404, 404], [409, 409], [500, 503]]) {
+    for (const [change, status] of [[404, 404], [409, 409], [500, 502], ['away', 502]]) {
       const got = await send('/agents/add', connectors({ change }), { form: ALLOW });
       expect(got.status).toBe(status);
       expect(got.html).not.toContain('<h1>Done</h1>');
+      if (status === 502) expect(got.html).not.toContain('Nothing was');
     }
   });
 });
@@ -121,6 +128,7 @@ describe('taking a connector away', () => {
     expect(c.changes()[0]).toMatchObject({ claims: { scopes: ['manage'] }, body: { id: 'c1', remove: 'ship' } });
     expect((await send('/?removed=1', c)).html).toContain('cannot use it any more');
     expect((await send('/agents/remove', connectors({ change: 409 }), { form: { id: 'c1', connector: 'ship' } })).html).toContain('press Disconnect');
+    expect((await send('/agents/remove', connectors({ change: 'away' }), { form: { id: 'c1', connector: 'ship' } })).status).toBe(502);
     expect((await send('/agents/remove', c)).status).toBe(405);
     expect((await send('/agents/remove', c, { form: { id: 'c1', connector: 'ship' }, cookie: '' })).to).toBe('/');
     expect(c.changes()).toHaveLength(1);

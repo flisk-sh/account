@@ -22,6 +22,8 @@ export function agentConnectorPages({ HEAD, esc, ok, auth }) {
   const say = (title, text, status = 200) => ok(`${HEAD(`${title} · Flisk Account`)}<h1>${title}</h1>${text}`, status);
   const notFound = () => say('Not found', `<p>This link is not for an agent of yours, or the connector is not available. Nothing was changed. If you have several accounts, check that you are signed in with the one the agent uses.</p>${back}`, 404);
   const away = () => say('Not available right now', `<p>Nothing was changed. Try again in a moment.</p>${back}`, 503);
+  // The change was sent, and no clear answer came: it may count.
+  const unsure = () => say('We do not know if it worked', '<p>The change was sent, but no clear answer came back. <a href="/">Look under Agents on your account page</a> to see what the agent may use now.</p>', 502);
   const signIn = (link, why, status) => say('Sign in first', `<p>${why}</p><p><a href="/signin?next=${esc(encodeURIComponent(link))}"><button>Sign in with Flisk</button></a></p>`, status);
 
   const question = ({ agent, connector: c }, has, now) => {
@@ -31,7 +33,7 @@ export function agentConnectorPages({ HEAD, esc, ok, auth }) {
     const box = c.others.length ? `<p><label><input type="checkbox" name="others" value="1"> Also: ${esc(c.others.join(', '))}</label>${c.othersData ? `<br><small>${esc(c.othersData)}</small>` : ''}</p>` : '';
     return say(has ? `Let ${who} see more of ${what}?` : `Let ${who} also use ${what}?`, `${c.about ? `<p>${esc(c.about)}</p>` : ''}
 <p>You connected ${who} ${since}. It may use ${esc(agent.connectors.map(nameOf).join(', '))} now.</p>
-<p>What ${what} answers goes to the company that runs ${who}, and its AI model reads it. It reads at once. A change waits until you approve it here.</p>
+<p>${agent.local ? `What ${what} answers goes to that app. If it is an AI agent, the company that runs it gets it too.` : `What ${what} answers goes to the company that runs ${who}, and its AI model reads it.`} It reads at once. A change waits until you approve it here.</p>
 <p>An agent with several connectors can carry what it reads in one to another.</p>
 <form method="post" action="/agents/add"><input type="hidden" name="id" value="${esc(agent.id)}"><input type="hidden" name="connector" value="${esc(c.name)}">${box}
 <button name="decision" value="allow">Allow</button> <button name="decision" value="deny">Do not allow</button></form>
@@ -50,6 +52,7 @@ export function agentConnectorPages({ HEAD, esc, ok, auth }) {
     if (posting && form.get('decision') !== 'allow') return say('Not allowed', `<p>Nothing was changed. The agent can go on without it.</p>${back}`);
     if (!auth.isFresh(s, FRESH_SECONDS, now)) return signIn(link, 'This gives an agent more access, so we ask you to sign in again when your last sign-in is more than a day old. Nothing was changed.', posting ? 403 : 200);
     if (!id || !connector) return notFound();
+    let sent = false;
     try {
       const asked = await askAgentConnector(env, s.login, id, connector, fetchImpl, now);
       if (!asked) return notFound();
@@ -59,13 +62,14 @@ export function agentConnectorPages({ HEAD, esc, ok, auth }) {
         const all = has && (!c.others.length || agent.connectors.includes(c.name + OTHERS));
         return all ? say(`${esc(agent.name)} can use ${esc(c.title)} already`, `<p>Go back to the conversation and ask it to try again.</p>${back}`) : question(asked, has, now);
       }
+      sent = true;
       const { status } = await changeAgentConnector(env, s.login, { id, add: c.name, others: form.get('others') === '1' }, fetchImpl, now);
       if (status === 404) return notFound();
       if (status === 409) return say('Something else changed', `<p>This agent was changed at the same moment. Nothing was added. <a href="${esc(link)}">Look again</a>.</p>`, 409);
-      if (status !== 200) return away();
+      if (status !== 200) return unsure();
       return say('Done', `<p>${esc(agent.name)} can use ${esc(c.title)} now. Go back to the conversation and ask it to go on.</p>${back}`);
     } catch {
-      return away();
+      return sent ? unsure() : away();
     }
   }
 
@@ -78,9 +82,9 @@ export function agentConnectorPages({ HEAD, esc, ok, auth }) {
       if (status === 200) return new Response(null, { status: 303, headers: { location: '/?removed=1', 'cache-control': 'no-store' } });
       if (status === 404) return notFound();
       if (status === 409) return say('Not removed', `<p>It is the last connector of this agent, or the agent was changed at the same moment. To end its access, press Disconnect on your account page.</p>${back}`, 409);
-      return away();
+      return unsure();
     } catch {
-      return away();
+      return unsure();
     }
   }
   return { add, remove };
