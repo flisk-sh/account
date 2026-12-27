@@ -10,7 +10,7 @@ const services = (over) => fakeServices({ method: 'DELETE', action: 'person_dele
 async function open({ s = services(), method = 'POST', name = 'ana', age = 5 * MINUTE, signedIn = true, origin = ORIGIN, e = env } = {}) {
   const headers = { origin, ...(signedIn && { cookie: await sessionCookie('ana', NOW - age) }), 'content-type': 'application/x-www-form-urlencoded' };
   const body = method === 'POST' ? new URLSearchParams({ name }).toString() : undefined;
-  const res = await quiet(() => handle(new Request(`${ORIGIN}/your-data/delete`, { method, headers, body }), e, { fetch: s.fetch, now: NOW }));
+  const res = await quiet(() => handle(new Request(`${ORIGIN}/your-data/delete${method === 'POST' ? '?as=4242' : ''}`, { method, headers, body }), e, { fetch: s.fetch, now: NOW }));
   return { status: res.status, to: res.headers.get('location'), html: await res.text() };
 }
 
@@ -18,7 +18,7 @@ test('opening the page deletes nothing, offers a copy first and says what goes',
   const s = services();
   const { status, html } = await open({ s, method: 'GET' });
   expect(status).toBe(200);
-  expect(html.indexOf('/your-data/download')).toBeLessThan(html.indexOf('action="/your-data/delete"'));
+  expect(html.indexOf('/your-data/download')).toBeLessThan(html.indexOf('action="/your-data/delete?as=4242"'));
   expect(html).toContain('There is no undo');
   expect(html).not.toContain('value="ana"');
   for (const n of BY_HAND) expect(html).toContain(n);

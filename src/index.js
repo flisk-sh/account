@@ -1,6 +1,7 @@
 import { auth } from './auth.js';
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
+import { listSites, sitesSection } from './sites.js';
 import { withSecurityHeaders } from './security-headers.js';
 import { BY_HAND, deletedPage, deletePage, partPage, yourDataPage } from './your-data.js';
 import { askCopy, askDelete, canAsk, copyFile } from './person-data.js';
@@ -9,8 +10,6 @@ import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listCon
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const HEAD = (title) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Your Flisk Account: who you are on every Flisk site, in one place. Sign in with GitHub."><title>${title}</title><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1"><style>body{font:400 16px/1.5 "Flisk Sans",system-ui,sans-serif;letter-spacing:normal;max-width:34rem;margin:3rem auto;padding:0 1rem;background:#0b0b0d;color:#eee}h1,h2,h3{font-weight:450;letter-spacing:-.016em}a{color:#22c55e}button{font:inherit;padding:.5rem 1rem;border-radius:.5rem;border:1px solid #333;background:#16161a;color:#eee;cursor:pointer}img{border-radius:50%;vertical-align:middle}li{margin:.25rem 0}</style>`;
-// Where a Flisk Account works today. Edit this list as sites start to take sign-in from login.flisk.si.
-const SITES = [['Chat', 'https://chat.flisk.si/'], ['Grow', 'https://grow.flisk.si/'], ['Learn', 'https://learn.flisk.si/'], ['Analytics', 'https://analytics.flisk.si/']];
 
 function landing(env) {
   return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="/signin"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p><p><a href="/your-data">Your data: get a copy or delete it</a></p>`;
@@ -90,12 +89,26 @@ function confirmPage(list) {
   return `${HEAD('Disconnect all · Flisk Account')}<h1>Disconnect all?</h1><p>Flisk will revoke every connection it holds for you, and sign out every outside agent (the ones under Agents). Connectors stop working on every Flisk site until you connect them again.</p>${names ? `<ul>${names}</ul>` : '<p>You have no connections.</p>'}<form method="post" action="/disconnect/confirm"><button>Yes, disconnect all</button></form><p><a href="/">Cancel</a></p>`;
 }
 
-function page(s, extra = '') {
-  const sites = SITES.map(([n, u]) => `<li><a href="${esc(u)}">${esc(n)}</a></li>`).join('');
-  return `${HEAD('Your Flisk Account')}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><h2>Sites</h2><ul>${sites}</ul>${extra}<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
+function page(s, sites, extra = '') {
+  return `${HEAD('Your Flisk Account')}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><p><a href="/signin?switch=1"><button>Switch account</button></a></p>${extra}${sitesSection(sites, esc)}<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
 }
 
+// A tab opened as one account must not act for another that was switched to later (flisk-sh/connectors ADR 0133, rule 3). Every
+// form of a signed-in page carries the GitHub id it was drawn for, and a change with another id, or none, is refused.
+// Signing out is let through: it can only end the session.
+const FORMS = /((?:<form method="post" |<button form)action="\/[^"?]*)"/g;
 export async function handle(req, env, deps = {}) {
+  const url = new URL(req.url);
+  const s = await auth.read(req, env, deps.now ?? Date.now());
+  if (s && req.method === 'POST' && url.pathname !== '/signout' && auth.fromOurPages(req, env) && url.searchParams.get('as') !== String(s.id)) {
+    return ok(`${HEAD('Flisk Account')}<h1>You switched account</h1><p>This browser is now signed in as <b>${esc(s.login)}</b>, and the page you used was opened before that. Nothing was changed.</p><p><a href="/">Go on as ${esc(s.login)}</a></p>`, 409);
+  }
+  const res = await route(req, env, deps);
+  if (!s || !res.headers.get('content-type')?.startsWith('text/html') || res.headers.get('cache-control') !== 'no-store') return res;
+  return new Response((await res.text()).replace(FORMS, `$1?as=${s.id}"`), res);
+}
+
+async function route(req, env, deps) {
   const fetchImpl = deps.fetch || fetch;
   const now = deps.now ?? Date.now();
   const url = new URL(req.url);
@@ -106,11 +119,12 @@ export async function handle(req, env, deps = {}) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' } });
     const s = await auth.read(req, env, now);
     if (!s) return ok(landing(env));
+    const sites = listSites(fetchImpl);
     const connections = env.CONNECTORS_APP_SECRET ? (await agentsSection(env, s, fetchImpl, now)) + (await connectionsSection(env, s, fetchImpl, now)) : '';
     // After "Disconnect all" the redirect carries only the count, and only a plain number is shown.
     const revoked = url.searchParams.get('revoked');
     const notice = /^\d{1,4}$/.test(revoked ?? '') ? `<p>Disconnected ${Number(revoked)} connection${Number(revoked) === 1 ? '' : 's'}.</p>` : '';
-    return ok(page(s, notice + connections));
+    return ok(page(s, await sites, notice + connections));
   }
   if (url.pathname.startsWith('/connect/')) {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
