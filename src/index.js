@@ -94,7 +94,7 @@ function confirmPage(list) {
 }
 
 function page(s, sites, extra = '') {
-  return `${HEAD('Your Flisk Account')}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><p><a href="/signin?switch=1"><button>Switch account</button></a></p>${extra}${sitesSection(sites, esc)}<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
+  return `${HEAD('Your Flisk Account')}<script id="side-menu">window.fliskMenu={}</script><h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><p><a href="/signin?switch=1"><button>Switch account</button></a></p>${extra}${sitesSection(sites, esc)}<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
 }
 
 // A tab opened as one account must not act for another that was switched to later (flisk-sh/connectors ADR 0133, rule 3). Every
