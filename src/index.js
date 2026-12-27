@@ -245,7 +245,7 @@ async function route(req, env, deps) {
     if (req.method !== 'GET' && req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
     const s = canAsk(env) ? await auth.read(req, env, now) : null;
     if (!s) return new Response(null, { status: 303, headers: { location: '/your-data', 'cache-control': 'no-store' } });
-    if (!auth.isFresh(s, 3600, now)) return ok(`${HEAD('Delete your data · Flisk Account')}<h1>Sign in again first</h1><p>Deleting cannot be undone, so we ask you to sign in again when your last sign-in is more than an hour old. Nothing was deleted.</p><p><a href="/signin?next=/your-data/delete"><button>Sign in with Flisk</button></a></p><p><a href="/your-data">Cancel</a></p>`, req.method === 'GET' ? 200 : 403);
+    if (!auth.isFresh(s, 3600, now)) return ok(`${HEAD('Delete your data · Flisk Account')}<h1>Sign in again first</h1><p>Deleting cannot be undone, so we ask you to sign in again when your last sign-in is more than an hour old. Nothing was deleted.</p><p><a href="/signin?again=1&amp;as=${esc(s.login)}&amp;next=/your-data/delete"><button>Sign in with Flisk</button></a></p><p><a href="/your-data">Cancel</a></p>`, req.method === 'GET' ? 200 : 403);
     if (req.method === 'GET') return ok(deletePage(HEAD, esc, s.login));
     const typed = String((await req.formData().catch(() => new FormData())).get('name') || '').trim().replace(/^@/, '');
     if (typed.toLowerCase() !== s.login.toLowerCase()) return ok(deletePage(HEAD, esc, s.login, true), 400);

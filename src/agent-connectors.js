@@ -24,7 +24,8 @@ export function agentConnectorPages({ HEAD, esc, ok, auth }) {
   const away = () => say('Not available right now', `<p>Nothing was changed. Try again in a moment.</p>${back}`, 503);
   // The change was sent, and no clear answer came: it may count.
   const unsure = () => say('We do not know if it worked', '<p>The change was sent, but no clear answer came back. <a href="/">Look under Agents on your account page</a> to see what the agent may use now.</p>', 502);
-  const signIn = (link, why, status) => say('Sign in first', `<p>${why}</p><p><a href="/signin?next=${esc(encodeURIComponent(link))}"><button>Sign in with Flisk</button></a></p>`, status);
+  // login: the person who is signed in and has to sign in again, at GitHub and not from login's list (flisk-sh/connectors ADR 0139).
+  const signIn = (link, why, status, login = '') => say('Sign in first', `<p>${why}</p><p><a href="/signin?${login && `again=1&amp;as=${esc(login)}&amp;`}next=${esc(encodeURIComponent(link))}"><button>Sign in with Flisk</button></a></p>`, status);
 
   const question = ({ agent, connector: c }, has, now) => {
     const [who, what] = [esc(agent.name), esc(c.title)];
@@ -50,7 +51,7 @@ export function agentConnectorPages({ HEAD, esc, ok, auth }) {
     const link = `/agents/add?${new URLSearchParams({ agent: id, connector })}`;
     if (!s) return signIn(link, 'An agent asks to use one more connector. Sign in to see which one.', posting ? 403 : 200);
     if (posting && form.get('decision') !== 'allow') return say('Not allowed', `<p>Nothing was changed. The agent can go on without it.</p>${back}`);
-    if (!auth.isFresh(s, FRESH_SECONDS, now)) return signIn(link, 'This gives an agent more access, so we ask you to sign in again when your last sign-in is more than a day old. Nothing was changed.', posting ? 403 : 200);
+    if (!auth.isFresh(s, FRESH_SECONDS, now)) return signIn(link, 'This gives an agent more access, so we ask you to sign in again when your last sign-in is more than a day old. Nothing was changed.', posting ? 403 : 200, s.login);
     if (!id || !connector) return notFound();
     let sent = false;
     try {
