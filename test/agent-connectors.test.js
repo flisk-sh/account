@@ -70,10 +70,10 @@ describe('the question', () => {
     expect((await send(`/agents/add?agent=${encodeURIComponent('"><script>alert(1)</script>')}&connector=ship`, connectors(), { cookie: '' })).html).not.toContain('<script>alert');
   });
   test('signed out, or signed in long ago: sign in and come back to the same link', async () => {
-    for (const over of [{ cookie: '' }, { age: 25 * HOUR }]) {
+    for (const [over, again] of [[{ cookie: '' }, ''], [{ age: 25 * HOUR }, 'again=1&amp;as=octo&amp;']]) {
       const c = connectors();
       const { html } = await send(LINK, c, over);
-      expect(html).toContain(`href="/signin?next=${encodeURIComponent(LINK)}"`);
+      expect(html).toContain(`href="/signin?${again}next=${encodeURIComponent(LINK)}"`);
       expect(c.calls).toEqual([]);
     }
   });
