@@ -117,3 +117,24 @@ export async function disconnectAgents(env, login, target, fetchImpl = fetch, no
   if (!data || typeof data.disconnected !== 'number') throw new Error('connectors answered without a count');
   return data.disconnected;
 }
+
+// What the page "Let Claude also use Ship?" shows (connectors ADR 0165). null when it is not this person's agent, or no connector they can add.
+export async function askAgentConnector(env, login, id, connector, fetchImpl = fetch, now = Date.now()) {
+  const res = await call(env, login, ['read'], 'GET', `/api/agents/connectors?${new URLSearchParams({ agent: id, connector })}`, fetchImpl, now);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`connectors answered ${res.status}`);
+  const { agent: a, connector: c } = await res.json();
+  if (!a?.id || !c?.name) throw new Error('connectors answered without an agent');
+  const list = (v) => (Array.isArray(v) ? v : []).map((x) => text(x, 120));
+  return {
+    agent: { id: text(a.id, 64), name: text(a.name, 80), connectors: list(a.connectors), created: Number(a.created) || 0 },
+    connector: { name: text(c.name, 64), title: text(c.title, 80), about: text(c.about, 300), othersData: text(c.others_data, 300), others: list(c.others) },
+  };
+}
+
+// One connector more ({ id, add, others }) or less ({ id, remove }) for one agent. { status } is connectors' own answer: 200 done,
+// 404 not yours or not offered, 409 the last one, or changed at the same moment.
+export async function changeAgentConnector(env, login, change, fetchImpl = fetch, now = Date.now()) {
+  const res = await call(env, login, ['manage'], 'POST', '/api/agents/connectors', fetchImpl, now, change);
+  return { status: res.status };
+}

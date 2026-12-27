@@ -1,3 +1,4 @@
+import { agentConnectorPages, nameOf, removeButtons } from './agent-connectors.js';
 import { auth } from './auth.js';
 import { BUTTON_JS } from './button.js';
 import { DOCS_HTML } from './docs.js';
@@ -10,6 +11,8 @@ import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listCon
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const HEAD = (title) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Your Flisk Account: who you are on every Flisk site, in one place. Sign in with GitHub."><title>${title}</title><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1"><style>body{font:400 16px/1.5 "Flisk Sans",system-ui,sans-serif;letter-spacing:normal;max-width:34rem;margin:3rem auto;padding:0 1rem;background:#0b0b0d;color:#eee}h1,h2,h3{font-weight:450;letter-spacing:-.016em}a{color:#22c55e}button{font:inherit;padding:.5rem 1rem;border-radius:.5rem;border:1px solid #333;background:#16161a;color:#eee;cursor:pointer}img{border-radius:50%;vertical-align:middle}li{margin:.25rem 0}</style>`;
+
+const agentPages = agentConnectorPages({ HEAD, esc, ok, auth });
 
 function landing(env) {
   return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="/signin"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p><p><a href="/your-data">Your data: get a copy or delete it</a></p>`;
@@ -54,8 +57,9 @@ async function agentsSection(env, s, fetchImpl, now) {
   if (!agents.length) return `${link}<h2>Agents</h2><p>No agent is signed in. Add <code>https://connectors.flisk.si/mcp</code> as a connector in Claude to sign one in.</p>`;
   const rows = agents.map((a) => {
     const calls = a.recent.map((r) => `<li>${esc(when(r.at, now))} · ${esc(r.connector)} · ${esc(r.action)} · ${esc(r.code)}</li>`).join('');
-    return `<li><b>${esc(a.name)}</b> · ${esc(a.connectors.join(', ') || 'no connectors')}<br>Last used ${esc(when(a.lastUsed, now))} · ${a.callsToday} call${a.callsToday === 1 ? '' : 's'} today
+    return `<li><b>${esc(a.name)}</b> · ${esc(a.connectors.map(nameOf).join(', ') || 'no connectors')}<br>Last used ${esc(when(a.lastUsed, now))} · ${a.callsToday} call${a.callsToday === 1 ? '' : 's'} today
 <details><summary>What it did (30 days, no arguments)</summary><ul>${calls || '<li>Nothing yet.</li>'}</ul></details>
+${removeButtons(a, esc)}
 <form method="post" action="/agents/disconnect"><input type="hidden" name="id" value="${esc(a.id)}"><button>Disconnect</button></form></li>`;
   }).join('');
   // One button for every agent (ADR 0128): the one under Your connections is not shown when there are none.
@@ -124,7 +128,8 @@ async function route(req, env, deps) {
     // After "Disconnect all" the redirect carries only the count, and only a plain number is shown.
     const revoked = url.searchParams.get('revoked');
     const notice = /^\d{1,4}$/.test(revoked ?? '') ? `<p>Disconnected ${Number(revoked)} connection${Number(revoked) === 1 ? '' : 's'}.</p>` : '';
-    return ok(page(s, await sites, notice + connections));
+    const removed = url.searchParams.get('removed') === '1' ? '<p>Removed. The agent cannot use it any more.</p>' : '';
+    return ok(page(s, await sites, notice + removed + connections));
   }
   if (url.pathname.startsWith('/connect/')) {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
@@ -146,6 +151,15 @@ async function route(req, env, deps) {
     const c = list.find((x) => x.name === name);
     if (!c || !canConnect(c)) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
     return ok(connectPage(env, c, await mintAppToken(env.CONNECTORS_APP_SECRET, s.login, ['manage'], now)));
+  }
+  if (url.pathname === '/agents/add' || url.pathname === '/agents/remove') {
+    const adding = url.pathname === '/agents/add';
+    if (req.method !== 'POST' && !(adding && req.method === 'GET')) return ok('Method Not Allowed', 405, 'text/plain');
+    if (!env.CONNECTORS_APP_SECRET) return ok(`${HEAD('Flisk Account')}<p>Connections are not set up here.</p>`, 503);
+    const s = await auth.read(req, env, now);
+    if (adding) return agentPages.add(req, env, s, fetchImpl, now);
+    if (!s) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
+    return agentPages.remove(req, env, s, fetchImpl, now);
   }
   if (url.pathname === '/waiting' || url.pathname === '/waiting/approve' || url.pathname === '/waiting/refuse' || url.pathname === '/agents/disconnect') {
     const posting = url.pathname !== '/waiting';

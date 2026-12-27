@@ -17,6 +17,8 @@ Sign-in is GitHub only for now. Email or passkey sign-in, and an appeal process,
 
 7. **Agents and waiting changes** (connectors ADR 0128). `/` lists the outside agents the visitor signed in on `connectors.flisk.si` (name, connectors ticked, when last used, calls today, what they did in the last 30 days without arguments) with a Disconnect button each; `POST /agents/disconnect` calls `POST /api/agents/disconnect` with a `manage` token. `/waiting` lists the changes an agent asked for (`GET /api/pending`, scope `approve`) and `POST /waiting/approve` approves one (`POST /api/pending/<id>/approve`) with an `approve` token minted at click time. `POST /waiting/refuse` refuses one the same way (`POST /api/pending/<id>/refuse`, connectors ADR 0156): it never runs, and the agent is told. A change expires 10 minutes after it was asked for. Disconnect all also ends every agent.
 
+   **One connector more or less for an agent** (connectors ADR 0165). An agent that may not use a connector gives the visitor a link: `/agents/add?agent=<id>&connector=<name>`. The link gives no right. The page asks "Let Claude also use Ship?" (`GET /api/agents/connectors`, scope `read`), and only Allow adds it (`POST /api/agents/connectors`, scope `manage`), with a sign-in from the last 24 hours. Other people's data has its own box that is never ticked. `POST /agents/remove` takes a connector away; the last one is Disconnect.
+
 8. **Your data** (connectors ADR 0136, step 1). `/your-data` lists which services keep something and links to a GitHub issue to ask for a copy or a deletion. How to answer one: [docs/your-data-runbook.md](docs/your-data-runbook.md).
 
 Secrets and variables:
