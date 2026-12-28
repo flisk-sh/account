@@ -38,7 +38,7 @@ describe('Agents on /', () => {
   test('lists each agent with its connectors, last use, calls today and what it did', async () => {
     const { fetchImpl } = connectors();
     const html = await (await send('/', { fetchImpl })).text();
-    expect(html).toContain('<h2>Agents</h2>');
+    expect(html).toContain('<h2 id="agents">Agents</h2>');
     expect(html).toContain('<b>Claude</b> · maps, github');
     expect(html).toContain('Last used 10 min ago · 12 calls today');
     expect(html).toContain('10 min ago · maps · places · 200');
@@ -51,7 +51,7 @@ describe('Agents on /', () => {
     const down = async (url) => (String(url).includes('connectors') ? new Response('x', { status: 500 }) : new Response('k'));
     const res = await send('/', { fetchImpl: down });
     expect(res.status).toBe(200);
-    expect(await res.text()).not.toContain('<h2>Agents</h2>');
+    expect(await res.text()).not.toContain('<h2 id="agents">Agents</h2>');
   });
 
   test('escapes what an agent or connector wrote', async () => {

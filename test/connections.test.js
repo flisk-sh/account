@@ -57,7 +57,7 @@ describe('My connections on /', () => {
     const { fetchImpl, calls } = stub(json(LIST));
     const { status, html } = await home(base, fetchImpl);
     expect(status).toBe(200);
-    expect(html).toContain('<h2>Your connections</h2>');
+    expect(html).toContain('<h2 id="connections">Your connections</h2>');
     expect(html).toContain('<b>Thor</b> · oauth · connected');
     expect(html).toContain('<b>GitHub</b> · oauth · needs_reconnect');
     expect(html).toContain('<b>Linear</b> · oauth · not_connected');
