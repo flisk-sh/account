@@ -11,4 +11,5 @@ test('the menu names a change that waits for a yes, and leaves out what it was n
   expect(menu({ agents: 2, waiting: 1, connected: 0 }).alert.title).toBe('1 change waits for your yes');
   expect(menu({ agents: 2, waiting: 1, connected: 0 }).rows.map((r) => r.signal)).toEqual([undefined, '2 signed in', undefined, '1 waiting']);
   expect(menu({}).alert).toBeUndefined();
+  expect(menu({ waiting: 1, isWaitingPage: true })).not.toHaveProperty('alert');
 });
