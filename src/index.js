@@ -95,7 +95,7 @@ function confirmPage(list) {
 }
 
 // What the Flisk side menu shows (flisk.si/assets/side.js). A number that connectors.flisk.si did not give is left out, never shown as none.
-export function sideMenu(login, { agents, waiting, connected } = {}) {
+export function sideMenu(login, { agents, waiting, connected, isWaitingPage = false } = {}) {
   const count = (n, signal = String(n)) => (n ? { signal } : {});
   const menu = {
     rows: [
@@ -105,7 +105,8 @@ export function sideMenu(login, { agents, waiting, connected } = {}) {
       { label: 'Waiting changes', picture: 'checks', href: '/waiting', ...(waiting ? { signal: `${waiting} waiting`, tone: 'warn' } : {}) },
     ],
     foot: [{ label: 'Your data', picture: 'download', href: '/your-data' }, { label: 'Docs', picture: 'doc', href: '/docs' }],
-    ...(waiting ? { alert: { title: waiting === 1 ? '1 change waits for your yes' : `${waiting} changes wait for your yes`, about: 'Nothing runs until you approve it.', action: 'See it', href: '/waiting' } } : {}),
+    // On the page of the changes themselves the alert would lead nowhere.
+    ...(waiting && !isWaitingPage ? { alert: { title: waiting === 1 ? '1 change waits for your yes' : `${waiting} changes wait for your yes`, about: 'Nothing runs until you approve it.', action: 'See it', href: '/waiting' } } : {}),
     account: { name: login, switchTo: '/signin?switch=1' },
   };
   // Sign out is a form of the first page: there the menu presses it. A name in it cannot close the script tag.
@@ -189,7 +190,7 @@ async function route(req, env, deps) {
     const unavailable = ok(`${HEAD('Flisk Account')}<p>Connections are not available right now. <a href="/">Back to your account</a>.</p>`, 503);
     const form = posting ? await req.formData().catch(() => new FormData()) : new FormData();
     const id = String(form.get('id') || '');
-    const waitingHere = (list, notice) => waitingPage(list, notice, now).replace('<h1>', () => `${sideMenu(s.login, { waiting: list.length })}<h1>`);
+    const waitingHere = (list, notice) => waitingPage(list, notice, now).replace('<h1>', () => `${sideMenu(s.login, { waiting: list.length, isWaitingPage: true })}<h1>`);
     const every = url.pathname === '/agents/disconnect' && form.get('all') === '1';
     try {
       if (url.pathname === '/waiting') return ok(waitingHere(await listWaiting(env, s.login, fetchImpl, now), ''));
