@@ -21,7 +21,7 @@ function landing(env) {
 // token: a token lives 120 seconds, and a page can sit open longer. The Connect button posts to /connect/<name> here, and
 // that route mints a fresh token at click time (see connectPage).
 async function connectionsSection(env, s, fetchImpl, now) {
-  const unavailable = '<h2>Your connections</h2><p>Connections are not available right now.</p>';
+  const unavailable = { html: '<h2 id="connections">Your connections</h2><p>Connections are not available right now.</p>' };
   let list;
   try {
     list = await listConnections(env, s.login, fetchImpl, now);
@@ -35,7 +35,7 @@ async function connectionsSection(env, s, fetchImpl, now) {
   // "Disconnect all" posts to this Worker, which asks for a confirmation before it calls connectors.
   const connected = list.filter(isConnected).length;
   const disconnect = connected ? `<form method="post" action="/disconnect"><button>Disconnect all</button></form>` : '';
-  return `<h2>Your connections</h2>${list.length ? `<ul>${rows}</ul>${disconnect}` : '<p>No connections yet.</p>'}`;
+  return { connected, html: `<h2 id="connections">Your connections</h2>${list.length ? `<ul>${rows}</ul>${disconnect}` : '<p>No connections yet.</p>'}` };
 }
 
 const when = (sec, now) => {
@@ -51,10 +51,11 @@ async function agentsSection(env, s, fetchImpl, now) {
   try {
     [agents, waiting] = await Promise.all([listAgents(env, s.login, fetchImpl, now), listWaiting(env, s.login, fetchImpl, now)]);
   } catch {
-    return '';
+    return { html: '' };
   }
   const link = waiting.length ? `<p><a href="/waiting"><b>${waiting.length} change${waiting.length === 1 ? '' : 's'} waiting for you</b></a></p>` : '';
-  if (!agents.length) return `${link}<h2>Agents</h2><p>No agent is signed in. Add <code>https://connectors.flisk.si/mcp</code> as a connector in Claude to sign one in.</p>`;
+  const counts = { agents: agents.length, waiting: waiting.length };
+  if (!agents.length) return { ...counts, html: `${link}<h2 id="agents">Agents</h2><p>No agent is signed in. Add <code>https://connectors.flisk.si/mcp</code> as a connector in Claude to sign one in.</p>` };
   const rows = agents.map((a) => {
     const calls = a.recent.map((r) => `<li>${esc(when(r.at, now))} · ${esc(r.connector)} · ${esc(r.action)} · ${esc(r.code)}</li>`).join('');
     return `<li><b>${esc(a.name)}</b> · ${esc(a.connectors.map(nameOf).join(', ') || 'no connectors')}<br>Last used ${esc(when(a.lastUsed, now))} · ${a.callsToday} call${a.callsToday === 1 ? '' : 's'} today
@@ -64,7 +65,7 @@ ${removeButtons(a, esc)}
   }).join('');
   // One button for every agent (ADR 0128): the one under Your connections is not shown when there are none.
   const all = agents.length > 1 ? '<form method="post" action="/agents/disconnect"><input type="hidden" name="all" value="1"><button>Disconnect all agents</button></form>' : '';
-  return `${link}<h2>Agents</h2><ul>${rows}</ul>${all}`;
+  return { ...counts, html: `${link}<h2 id="agents">Agents</h2><ul>${rows}</ul>${all}` };
 }
 
 // The page of changes waiting for a yes: what the agent wants to do, in the words the connector wrote, with Approve and Refuse.
@@ -93,8 +94,26 @@ function confirmPage(list) {
   return `${HEAD('Disconnect all · Flisk Account')}<h1>Disconnect all?</h1><p>Flisk will revoke every connection it holds for you, and sign out every outside agent (the ones under Agents). Connectors stop working on every Flisk site until you connect them again.</p>${names ? `<ul>${names}</ul>` : '<p>You have no connections.</p>'}<form method="post" action="/disconnect/confirm"><button>Yes, disconnect all</button></form><p><a href="/">Cancel</a></p>`;
 }
 
-function page(s, sites, extra = '') {
-  return `${HEAD('Your Flisk Account')}<script id="side-menu">window.fliskMenu={}</script><h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><p><a href="/signin?switch=1"><button>Switch account</button></a></p>${extra}${sitesSection(sites, esc)}<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
+// What the Flisk side menu shows (flisk.si/assets/side.js). A number that connectors.flisk.si did not give is left out, never shown as none.
+export function sideMenu(login, { agents, waiting, connected } = {}) {
+  const count = (n, signal = String(n)) => (n ? { signal } : {});
+  const menu = {
+    rows: [
+      { label: 'Your account', picture: 'login', href: '/' },
+      { label: 'Agents', picture: 'bot', href: '/#agents', ...count(agents, `${agents} signed in`) },
+      { label: 'Connections', picture: 'connectors', href: '/#connections', ...count(connected, `${connected} connected`) },
+      { label: 'Waiting changes', picture: 'checks', href: '/waiting', ...(waiting ? { signal: `${waiting} waiting`, tone: 'warn' } : {}) },
+    ],
+    foot: [{ label: 'Your data', picture: 'download', href: '/your-data' }, { label: 'Docs', picture: 'doc', href: '/docs' }],
+    ...(waiting ? { alert: { title: waiting === 1 ? '1 change waits for your yes' : `${waiting} changes wait for your yes`, about: 'Nothing runs until you approve it.', action: 'See it', href: '/waiting' } } : {}),
+    account: { name: login, switchTo: '/signin?switch=1' },
+  };
+  // Sign out is a form of the first page: there the menu presses it. A name in it cannot close the script tag.
+  return `<script id="side-menu">window.fliskMenu=${JSON.stringify(menu).replace(/</g, '\\u003c')};addEventListener('DOMContentLoaded',()=>{const f=document.querySelector('form[action^="/signout"]');if(f){fliskMenu.account.signOut=()=>f.submit();dispatchEvent(new Event('flisk:menu'))}})</script>`;
+}
+
+function page(s, sites, extra = '', counts = {}) {
+  return `${HEAD('Your Flisk Account')}${sideMenu(s.login, counts)}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><p><a href="/signin?switch=1"><button>Switch account</button></a></p>${extra}${sitesSection(sites, esc)}<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
 }
 
 // A tab opened as one account must not act for another that was switched to later (flisk-sh/connectors ADR 0133, rule 3). Every
@@ -124,12 +143,12 @@ async function route(req, env, deps) {
     const s = await auth.read(req, env, now);
     if (!s) return ok(landing(env));
     const sites = listSites(fetchImpl);
-    const connections = env.CONNECTORS_APP_SECRET ? (await agentsSection(env, s, fetchImpl, now)) + (await connectionsSection(env, s, fetchImpl, now)) : '';
+    const [agents, connections] = env.CONNECTORS_APP_SECRET ? await Promise.all([agentsSection(env, s, fetchImpl, now), connectionsSection(env, s, fetchImpl, now)]) : [{ html: '' }, { html: '' }];
     // After "Disconnect all" the redirect carries only the count, and only a plain number is shown.
     const revoked = url.searchParams.get('revoked');
     const notice = /^\d{1,4}$/.test(revoked ?? '') ? `<p>Disconnected ${Number(revoked)} connection${Number(revoked) === 1 ? '' : 's'}.</p>` : '';
     const removed = url.searchParams.get('removed') === '1' ? '<p>Removed. The agent cannot use it any more. A change it asked for before still waits for your yes.</p>' : '';
-    return ok(page(s, await sites, notice + removed + connections));
+    return ok(page(s, await sites, notice + removed + agents.html + connections.html, { ...agents, ...connections }));
   }
   if (url.pathname.startsWith('/connect/')) {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
@@ -170,9 +189,10 @@ async function route(req, env, deps) {
     const unavailable = ok(`${HEAD('Flisk Account')}<p>Connections are not available right now. <a href="/">Back to your account</a>.</p>`, 503);
     const form = posting ? await req.formData().catch(() => new FormData()) : new FormData();
     const id = String(form.get('id') || '');
+    const waitingHere = (list, notice) => waitingPage(list, notice, now).replace('<h1>', () => `${sideMenu(s.login, { waiting: list.length })}<h1>`);
     const every = url.pathname === '/agents/disconnect' && form.get('all') === '1';
     try {
-      if (url.pathname === '/waiting') return ok(waitingPage(await listWaiting(env, s.login, fetchImpl, now), '', now));
+      if (url.pathname === '/waiting') return ok(waitingHere(await listWaiting(env, s.login, fetchImpl, now), ''));
       if (url.pathname === '/agents/disconnect') {
         if (!id && !every) return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
         const n = await disconnectAgents(env, s.login, every ? { all: true } : { id }, fetchImpl, now);
@@ -183,11 +203,11 @@ async function route(req, env, deps) {
       if (url.pathname === '/waiting/refuse') {
         const { status } = await refuseWaiting(env, s.login, id, fetchImpl, now);
         const notice = status === 200 ? '<p><b>Refused.</b> Nothing was changed, and the agent is told.</p>' : status === 410 ? '<p><b>Too late.</b> It expired, or it was already approved and may have run.</p>' : status === 404 ? '<p><b>Not found.</b> It may have been disconnected.</p>' : '<p><b>It did not work.</b> The change may still be waiting. Try again.</p>';
-        return ok(waitingPage(await listWaiting(env, s.login, fetchImpl, now).catch(() => []), notice, now), status === 200 ? 200 : 409);
+        return ok(waitingHere(await listWaiting(env, s.login, fetchImpl, now).catch(() => []), notice), status === 200 ? 200 : 409);
       }
       const { status } = await approveWaiting(env, s.login, id, fetchImpl, now);
       const notice = status === 200 ? '<p><b>Done.</b> The change was made.</p>' : status === 410 ? '<p><b>Too late.</b> It expired or was already used. Ask the agent again.</p>' : status === 404 ? '<p><b>Not found.</b> It may have been disconnected.</p>' : '<p><b>It did not work.</b> Nothing was changed that you can rely on; check the connector before trying again.</p>';
-      return ok(waitingPage(await listWaiting(env, s.login, fetchImpl, now).catch(() => []), notice, now), status === 200 ? 200 : 409);
+      return ok(waitingHere(await listWaiting(env, s.login, fetchImpl, now).catch(() => []), notice), status === 200 ? 200 : 409);
     } catch {
       return unavailable;
     }
