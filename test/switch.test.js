@@ -28,8 +28,8 @@ const send = (path, cookie, fetchImpl, method = 'GET') => handle(new Request(ORI
 test('the page names the account and offers to switch through the account picker', async () => {
   const html = await (await send('/', await cookieOf('ana', 1), net().fetchImpl)).text();
   expect(html).toContain('<b>ana</b>');
-  expect(html).toContain('<a class="btn" href="/signin?switch=1">Switch account</a>');
-  const to = new URL((await send('/signin?switch=1', await cookieOf('ana', 1), net().fetchImpl)).headers.get('location'));
+  expect(html).toContain('<a class="btn" href="/auth/start?switch=1">Switch account</a>');
+  const to = new URL((await send('/auth/start?switch=1', await cookieOf('ana', 1), net().fetchImpl)).headers.get('location'));
   expect(to.searchParams.get('prompt')).toBe('select_account');
 });
 
@@ -47,7 +47,7 @@ test('a tab opened as ana cannot act after a switch to bob', async () => {
   expect(seen).toEqual([]);
   // The same press as ana goes on, and signing out always works.
   expect((await send(action, await cookieOf('ana', 1), fetchImpl, 'POST')).status).toBe(200);
-  expect((await send('/signout', bob, fetchImpl, 'POST')).status).toBe(302);
+  expect((await send('/auth/signout', bob, fetchImpl, 'POST')).status).toBe(302);
 });
 
 test('every form of a signed-in page carries the account', async () => {

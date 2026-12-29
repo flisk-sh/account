@@ -18,7 +18,7 @@ test('the button is there for a signed-in person, and only once this site has it
   const out = await page(env, false);
   expect(out).not.toContain('/your-data/download');
   expect(out).not.toContain('/your-data/delete');
-  expect(out).toContain('href="/signin?next=/your-data"');
+  expect(out).toContain('href="/auth/start?next=/your-data"');
   expect(await page({ ...env, [KEY]: undefined }, true)).not.toContain('/your-data/d');
 });
 test('one file with every service, for this GitHub id, and what is not in it', async () => {

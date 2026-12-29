@@ -32,7 +32,7 @@ export const BY_HAND = KEEPERS.map(([n]) => n).filter((n) => !READY.includes(n))
 // download: 'ready' shows the button, 'signin' says to sign in first, null (no key yet) shows neither.
 const downloadPart = (download) => (!download ? '' : `<h2>${names(READY)}</h2><p>Get one file with what they keep about you, or delete it. The other services cannot do this yet: ask for them below.</p>${download === 'ready'
   ? '<form method="post" action="/your-data/download"><button>Download</button></form><p><a href="/your-data/delete">Delete</a></p>'
-  : '<p><a href="/signin?next=/your-data">Sign in</a> first, so we know it is you.</p>'}`);
+  : '<p><a href="/auth/start?next=/your-data">Sign in</a> first, so we know it is you.</p>'}`);
 
 const LOSES = { Platform: 'your projects there. Your websites stay as they are.', Ship: 'your apps are stopped and go offline, with their addresses, secrets and saved keys.',
   Connectors: 'the accounts you connected, and what your agents did. Agents that use them stop working.',
