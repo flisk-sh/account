@@ -12,12 +12,12 @@ async function token() {
   return `${payload}.${b64u(await crypto.subtle.sign('Ed25519', pair.privateKey, new TextEncoder().encode(payload)))}`;
 }
 async function start() {
-  const res = await get('/signin');
+  const res = await get('/auth/start');
   const back = new URL(new URL(res.headers.get('location')).searchParams.get('return'));
   return { res, state: back.searchParams.get('s'), cookie: res.headers.get('set-cookie').split(';')[0] };
 }
 
-test('/signin sends the visitor to login with a state this browser also holds', async () => {
+test('/auth/start sends the visitor to login with a state this browser also holds', async () => {
   const { res, state, cookie } = await start();
   expect(res.status).toBe(302);
   expect(cookie).toBe(`__Host-flisk_account_state=${state}.%2F`);

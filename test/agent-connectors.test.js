@@ -73,7 +73,7 @@ describe('the question', () => {
     for (const [over, again] of [[{ cookie: '' }, ''], [{ age: 25 * HOUR }, 'again=1&amp;as=octo&amp;']]) {
       const c = connectors();
       const { html } = await send(LINK, c, over);
-      expect(html).toContain(`href="/signin?${again}next=${encodeURIComponent(LINK)}"`);
+      expect(html).toContain(`href="/auth/start?${again}next=${encodeURIComponent(LINK)}"`);
       expect(c.calls).toEqual([]);
     }
   });

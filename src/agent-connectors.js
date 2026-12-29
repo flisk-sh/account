@@ -25,7 +25,7 @@ export function agentConnectorPages({ HEAD, esc, ok, auth }) {
   // The change was sent, and no clear answer came: it may count.
   const unsure = () => say('We do not know if it worked', '<p>The change was sent, but no clear answer came back. <a href="/">Look under Agents on your account page</a> to see what the agent may use now.</p>', 502);
   // login: the person who is signed in and has to sign in again, at GitHub and not from login's list (flisk-sh/connectors ADR 0139).
-  const signIn = (link, why, status, login = '') => say('Sign in first', `<p>${why}</p><p><a href="/signin?${login && `again=1&amp;as=${esc(login)}&amp;`}next=${esc(encodeURIComponent(link))}"><button>Sign in with Flisk</button></a></p>`, status);
+  const signIn = (link, why, status, login = '') => say('Sign in first', `<p>${why}</p><p><a href="/auth/start?${login && `again=1&amp;as=${esc(login)}&amp;`}next=${esc(encodeURIComponent(link))}"><button>Sign in with Flisk</button></a></p>`, status);
 
   const question = ({ agent, connector: c }, has, now) => {
     const [who, what] = [esc(agent.name), esc(c.title)];
