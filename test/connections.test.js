@@ -58,10 +58,10 @@ describe('My connections on /', () => {
     const { status, html } = await home(base, fetchImpl);
     expect(status).toBe(200);
     expect(html).toContain('<h2 id="connections">Your connections</h2>');
-    expect(html).toContain('<b>Thor</b> · oauth · connected');
-    expect(html).toContain('<b>GitHub</b> · oauth · needs_reconnect');
-    expect(html).toContain('<b>Linear</b> · oauth · not_connected');
-    expect(html).toContain('<b>Fleet</b> · platform · available');
+    expect(html).toContain('<b>Thor</b> · connected');
+    expect(html).toContain('<b>GitHub</b> · connect it again');
+    expect(html).toContain('<b>Linear</b> · not connected');
+    expect(html).toContain('<b>Fleet</b> · ready');
     const api = calls.find((c) => c.url === 'https://connectors.flisk.si/api/connections');
     expect(api).toBeTruthy();
     expect(api.init.headers.authorization).toMatch(/^App fa1\./);

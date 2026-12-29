@@ -28,7 +28,7 @@ const send = (path, cookie, fetchImpl, method = 'GET') => handle(new Request(ORI
 test('the page names the account and offers to switch through the account picker', async () => {
   const html = await (await send('/', await cookieOf('ana', 1), net().fetchImpl)).text();
   expect(html).toContain('<b>ana</b>');
-  expect(html).toContain('<a href="/signin?switch=1"><button>Switch account</button></a>');
+  expect(html).toContain('<a class="btn" href="/signin?switch=1">Switch account</a>');
   const to = new URL((await send('/signin?switch=1', await cookieOf('ana', 1), net().fetchImpl)).headers.get('location'));
   expect(to.searchParams.get('prompt')).toBe('select_account');
 });
@@ -58,8 +58,8 @@ test('every form of a signed-in page carries the account', async () => {
 test('the sites come from login, and a site that is not on Flisk Login or has a bad address is left out', async () => {
   const html = await (await send('/', await cookieOf('ana', 1), net().fetchImpl)).text();
   expect(html).toContain('on these 2 sites');
-  expect(html).toContain('<a href="https://ship.flisk.si/">Ship</a> · you can switch account there');
-  expect(html).toContain('<a href="https://learn.flisk.si/">Learn</a> · Our &lt;own&gt; people only</li>');
+  expect(html).toContain('<a href="https://ship.flisk.si/">Ship</a></li>');
+  expect(html).toContain('<a href="https://learn.flisk.si/">Learn</a> · Our &lt;own&gt; people only · no account switch there</li>');
   expect(html).not.toContain('javascript:');
   expect(html).not.toContain('Tools');
 });

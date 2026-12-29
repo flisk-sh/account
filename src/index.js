@@ -1,41 +1,61 @@
 import { agentConnectorPages, nameOf, removeButtons } from './agent-connectors.js';
 import { auth } from './auth.js';
 import { BUTTON_JS } from './button.js';
-import { DOCS_HTML } from './docs.js';
+import { DOCS_BODY } from './docs.js';
+import { END, esc, HEAD, WIDE } from './look.js';
 import { listSites, sitesSection } from './sites.js';
 import { withSecurityHeaders } from './security-headers.js';
 import { BY_HAND, deletedPage, deletePage, partPage, yourDataPage } from './your-data.js';
 import { askCopy, askDelete, canAsk, copyFile } from './person-data.js';
 import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listConnections, listWaiting, mintAppToken, refuseWaiting, revokeAllConnections } from './connectors.js';
 
-const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
-const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const HEAD = (title) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Your Flisk Account: who you are on every Flisk site, in one place. Sign in with GitHub."><title>${title}</title><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script><link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1"><style>body{font:400 16px/1.5 "Flisk Sans",system-ui,sans-serif;letter-spacing:normal;max-width:34rem;margin:3rem auto;padding:0 1rem;background:#0b0b0d;color:#eee}h1,h2,h3{font-weight:450;letter-spacing:-.016em}a{color:#22c55e}button{font:inherit;padding:.5rem 1rem;border-radius:.5rem;border:1px solid #333;background:#16161a;color:#eee;cursor:pointer}img{border-radius:50%;vertical-align:middle}li{margin:.25rem 0}</style>`;
+const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(type.startsWith('text/html') ? body + END : body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
 
 const agentPages = agentConnectorPages({ HEAD, esc, ok, auth });
 
-function landing(env) {
-  return `${HEAD('Flisk Account')}<h1>Flisk Account</h1><p>One account for every Flisk site. For now you sign in with GitHub.</p><p><a href="/signin"><button>Sign in with Flisk</button></a></p><p><a href="/docs">Use Sign in with Flisk on your site</a></p><p><a href="/your-data">Your data: get a copy or delete it</a></p>`;
-}
+// What a signed-in person finds here, said to one who is not. The grey shapes stand for their picture and name.
+const LANDING = `${WIDE('Flisk Account')}<div class="wrap"><div class="big">
+<h1>One account. <span class="px">Every Flisk site.</span></h1>
+<p class="lede">See who you are on Flisk, and what may act for you. For now you sign in with GitHub.</p>
+<p class="acts"><a class="btn main" href="/signin">Sign in with Flisk</a></p>
+</div>
+<div class="card"><div class="who" aria-hidden="true"><span class="face"></span><span><span class="bar"></span><span class="bar"></span></span></div>
+<ul>
+<li><h3>Agents</h3><span class="dim">Which AI agents may act for you, and what each one did. Disconnect any of them.</span></li>
+<li><h3>Waiting changes</h3><span class="dim">What an agent wants to change. Nothing runs until you approve it.</span></li>
+<li><h3>Connections</h3><span class="dim">The accounts you connected to Flisk, such as GitHub.</span></li>
+<li><h3><a href="/your-data">Your data</a></h3><span class="dim">Get a copy or delete it.</span></li>
+</ul></div></div>
+<div class="plain"><div class="wrap"><div><h2>Use it on your own site</h2><p class="dim">People sign in to your site with their Flisk Account. You write no OAuth app and hold no secret.</p><p><a class="btn" href="/docs">Read how</a></p></div>
+<pre tabindex="0"><code>${esc('<script src="https://account.flisk.si/button.js"\n        defer></script>\n<a data-flisk-signin\n   data-return="https://app.acme.com/auth"></a>')}</code></pre></div></div>`;
+
 // "Your connections": the list comes from connectors.flisk.si, fetched here server side. The page never holds an app
 // token: a token lives 120 seconds, and a page can sit open longer. The Connect button posts to /connect/<name> here, and
 // that route mints a fresh token at click time (see connectPage).
+const STATUS = { connected: 'connected', needs_reconnect: 'connect it again', not_connected: 'not connected', available: 'ready' };
+const part = (html) => `<section class="card">${html}</section>`;
 async function connectionsSection(env, s, fetchImpl, now) {
-  const unavailable = { html: '<h2 id="connections">Your connections</h2><p>Connections are not available right now.</p>' };
+  const unavailable = { html: part('<h2 id="connections">Your connections</h2><p>Connections are not available right now.</p>') };
   let list;
   try {
     list = await listConnections(env, s.login, fetchImpl, now);
   } catch {
     return unavailable;
   }
-  const rows = list.map((c) => {
-    const button = canConnect(c) ? `<form method="post" action="${esc(`/connect/${encodeURIComponent(c.name)}`)}"><button>Connect</button></form>` : '';
-    return `<li><b>${esc(c.title)}</b> · ${esc(c.kind)} · ${esc(c.status)} ${button}</li>`;
-  }).join('');
+  const row = (c) => {
+    const button = canConnect(c) ? `<form method="post" action="${esc(`/connect/${encodeURIComponent(c.name)}`)}"><button aria-label="Connect ${esc(c.title)}">Connect</button></form>` : '';
+    return `<li><span><b>${esc(c.title)}</b> · ${esc(STATUS[c.status] ?? c.status)}</span>${button}</li>`;
+  };
+  const rows = (some) => (some.length ? `<ul class="rows">${some.map(row).join('')}</ul>` : '');
+  // What is connected comes first. What needs no connecting is folded away: there is nothing to do there.
+  const yours = list.filter(isConnected);
+  const open = list.filter((c) => !isConnected(c) && c.status !== 'available');
+  const ready = list.filter((c) => c.status === 'available');
+  const more = ready.length ? `<details><summary>${ready.length} more work${ready.length === 1 ? 's' : ''} without connecting</summary>${rows(ready)}</details>` : '';
   // "Disconnect all" posts to this Worker, which asks for a confirmation before it calls connectors.
-  const connected = list.filter(isConnected).length;
+  const connected = yours.length;
   const disconnect = connected ? `<form method="post" action="/disconnect"><button>Disconnect all</button></form>` : '';
-  return { connected, html: `<h2 id="connections">Your connections</h2>${list.length ? `<ul>${rows}</ul>${disconnect}` : '<p>No connections yet.</p>'}` };
+  return { connected, html: part(`<h2 id="connections">Your connections</h2>${connected ? '' : '<p>No connections yet.</p>'}${rows(yours)}${disconnect}${rows(open)}${more}`) };
 }
 
 const when = (sec, now) => {
@@ -53,25 +73,25 @@ async function agentsSection(env, s, fetchImpl, now) {
   } catch {
     return { html: '' };
   }
-  const link = waiting.length ? `<p><a href="/waiting"><b>${waiting.length} change${waiting.length === 1 ? '' : 's'} waiting for you</b></a></p>` : '';
+  const link = waiting.length ? `<a class="wait" href="/waiting"><b>${waiting.length} change${waiting.length === 1 ? '' : 's'} waiting for you</b></a>` : '';
   const counts = { agents: agents.length, waiting: waiting.length };
-  if (!agents.length) return { ...counts, html: `${link}<h2 id="agents">Agents</h2><p>No agent is signed in. Add <code>https://connectors.flisk.si/mcp</code> as a connector in Claude to sign one in.</p>` };
+  if (!agents.length) return { ...counts, html: `${link}${part('<h2 id="agents">Agents</h2><p>No agent is signed in. Add <code>https://connectors.flisk.si/mcp</code> as a connector in Claude to sign one in.</p>')}` };
   const rows = agents.map((a) => {
     const calls = a.recent.map((r) => `<li>${esc(when(r.at, now))} · ${esc(r.connector)} · ${esc(r.action)} · ${esc(r.code)}</li>`).join('');
-    return `<li><b>${esc(a.name)}</b> · ${esc(a.connectors.map(nameOf).join(', ') || 'no connectors')}<br>Last used ${esc(when(a.lastUsed, now))} · ${a.callsToday} call${a.callsToday === 1 ? '' : 's'} today
+    return `<li><b>${esc(a.name)}</b> · ${esc(a.connectors.map(nameOf).join(', ') || 'no connectors')}<br><span class="dim">Last used ${esc(when(a.lastUsed, now))} · ${a.callsToday} call${a.callsToday === 1 ? '' : 's'} today</span>
 <details><summary>What it did (30 days, no arguments)</summary><ul>${calls || '<li>Nothing yet.</li>'}</ul></details>
 ${removeButtons(a, esc)}
 <form method="post" action="/agents/disconnect"><input type="hidden" name="id" value="${esc(a.id)}"><button>Disconnect</button></form></li>`;
   }).join('');
   // One button for every agent (ADR 0128): the one under Your connections is not shown when there are none.
   const all = agents.length > 1 ? '<form method="post" action="/agents/disconnect"><input type="hidden" name="all" value="1"><button>Disconnect all agents</button></form>' : '';
-  return { ...counts, html: `${link}<h2 id="agents">Agents</h2><ul>${rows}</ul>${all}` };
+  return { ...counts, html: `${link}${part(`<h2 id="agents">Agents</h2><ul>${rows}</ul>${all}`)}` };
 }
 
 // The page of changes waiting for a yes: what the agent wants to do, in the words the connector wrote, with Approve and Refuse.
 function waitingPage(list, notice = '', now = Date.now()) {
   const rows = list.map((w) => `<li><b>${esc(w.summary || `${w.connector}: ${w.action}`)}</b><br>${esc(w.connector)} · ${esc(w.action)}${w.expires ? ` · waits until ${esc(new Date(w.expires * 1000).toISOString().slice(11, 16))} UTC` : ''}
-<form method="post" action="/waiting/approve"><input type="hidden" name="id" value="${esc(w.id)}"><button>Approve</button> <button formaction="/waiting/refuse">Refuse</button></form></li>`).join('');
+<form method="post" action="/waiting/approve"><input type="hidden" name="id" value="${esc(w.id)}"><button class="main">Approve</button> <button formaction="/waiting/refuse">Refuse</button></form></li>`).join('');
   return `${HEAD('Waiting changes · Flisk Account')}<h1>Waiting changes</h1>${notice}<p>An outside agent asked for these. Nothing runs until you approve it. A change you refuse never runs, and the agent is told. A change expires 10 minutes after it was asked for.</p>${list.length ? `<ul>${rows}</ul>` : '<p>Nothing is waiting.</p>'}<p><a href="/">Back to your account</a></p>`;
 }
 
@@ -114,7 +134,10 @@ export function sideMenu(login, { agents, waiting, connected, isWaitingPage = fa
 }
 
 function page(s, sites, extra = '', counts = {}) {
-  return `${HEAD('Your Flisk Account')}${sideMenu(s.login, counts)}<h1>Your Flisk Account</h1><p><img src="https://github.com/${esc(s.login)}.png?size=64" width="48" height="48" alt=""> <b>${esc(s.login)}</b> · GitHub id ${esc(s.id)}</p><p><a href="/signin?switch=1"><button>Switch account</button></a></p>${extra}${sitesSection(sites, esc)}<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p><form method="post" action="/signout"><button>Sign out</button></form>`;
+  return `${WIDE('Your Flisk Account')}${sideMenu(s.login, counts)}<div class="wrap"><div class="stay"><h1>Your Flisk Account</h1>
+<div class="who"><img src="https://github.com/${esc(s.login)}.png?size=112" width="56" height="56" alt=""><div><b>${esc(s.login)}</b><span class="dim">GitHub id ${esc(s.id)}</span></div></div>
+<div class="acts"><a class="btn" href="/signin?switch=1">Switch account</a><form method="post" action="/signout"><button>Sign out</button></form></div></div>
+<div>${extra}${part(sitesSection(sites, esc))}${part('<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p>')}</div></div>`;
 }
 
 // A tab opened as one account must not act for another that was switched to later (flisk-sh/connectors ADR 0133, rule 3). Every
@@ -142,13 +165,13 @@ async function route(req, env, deps) {
   if (url.pathname === '/') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' } });
     const s = await auth.read(req, env, now);
-    if (!s) return ok(landing(env));
+    if (!s) return ok(LANDING);
     const sites = listSites(fetchImpl);
     const [agents, connections] = env.CONNECTORS_APP_SECRET ? await Promise.all([agentsSection(env, s, fetchImpl, now), connectionsSection(env, s, fetchImpl, now)]) : [{ html: '' }, { html: '' }];
     // After "Disconnect all" the redirect carries only the count, and only a plain number is shown.
     const revoked = url.searchParams.get('revoked');
-    const notice = /^\d{1,4}$/.test(revoked ?? '') ? `<p>Disconnected ${Number(revoked)} connection${Number(revoked) === 1 ? '' : 's'}.</p>` : '';
-    const removed = url.searchParams.get('removed') === '1' ? '<p>Removed. The agent cannot use it any more. A change it asked for before still waits for your yes.</p>' : '';
+    const notice = /^\d{1,4}$/.test(revoked ?? '') ? `<p class="said" role="status">Disconnected ${Number(revoked)} connection${Number(revoked) === 1 ? '' : 's'}.</p>` : '';
+    const removed = url.searchParams.get('removed') === '1' ? '<p class="said" role="status">Removed. The agent cannot use it any more. A change it asked for before still waits for your yes.</p>' : '';
     return ok(page(s, await sites, notice + removed + agents.html + connections.html, { ...agents, ...connections }));
   }
   if (url.pathname.startsWith('/connect/')) {
@@ -244,7 +267,7 @@ async function route(req, env, deps) {
     return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': auth.signOut(env), 'cache-control': 'no-store' } });
   }
   if (url.pathname === '/button.js') return ok(BUTTON_JS, 200, 'text/javascript; charset=utf-8', 'public, max-age=3600');
-  if (url.pathname === '/docs') return ok(DOCS_HTML, 200, 'text/html; charset=utf-8', 'public, max-age=300');
+  if (url.pathname === '/docs') return ok(`${HEAD('Sign in with Flisk: docs', 'Use Flisk Account as single sign-on on your own site: register an origin, add the button, check one signed token.')}${DOCS_BODY}`, 200, 'text/html; charset=utf-8', 'public, max-age=300');
   // Never cached: the page is different for a signed-in person.
   if (url.pathname === '/your-data') {
     const s = canAsk(env) ? await auth.read(req, env, now) : null;
