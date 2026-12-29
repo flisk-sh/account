@@ -16,6 +16,6 @@ export async function listSites(fetchImpl = fetch) {
 export function sitesSection(sites, esc) {
   const all = `<p><a href="${LIST}">See every site and what works there</a></p>`;
   if (!sites?.length) return `<h2>Sites</h2>${all}`;
-  const rows = sites.map((s) => `<li><a href="${esc(s.url)}/">${esc(s.name)}</a>${typeof s.note === 'string' && s.note ? ` · ${esc(s.note)}` : ''}${s.switching === true ? ' · you can switch account there' : ''}</li>`).join('');
-  return `<h2>Sites</h2><p>You sign in with this account on these ${sites.length} sites.</p><ul>${rows}</ul>${all}`;
+  const rows = sites.map((s) => `<li><a href="${esc(s.url)}/">${esc(s.name)}</a>${typeof s.note === 'string' && s.note ? ` · ${esc(s.note)}` : ''}${s.switching === true ? '' : ' · no account switch there'}</li>`).join('');
+  return `<h2>Sites</h2><p>You sign in with this account on these ${sites.length} sites. Where nothing else is said, you can switch account there too.</p><ul class="sites">${rows}</ul>${all}`;
 }

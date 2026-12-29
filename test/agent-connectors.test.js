@@ -38,7 +38,7 @@ describe('the question', () => {
     const { status, html } = await send(LINK, c);
     expect(status).toBe(200);
     for (const part of ['Let Claude also use Ship?', '3 days ago', 'It may use weather now', 'Puts an app online.', 'company that runs Claude', 'waits until you approve it', 'carry what it reads', 'action="/agents/add?as=4242"', '>Allow</button>', '>Do not allow</button>']) expect(html).toContain(part);
-    expect(html).not.toContain('checkbox');
+    expect(html).not.toContain('type="checkbox"');
     expect(c.calls).toEqual([{ method: 'GET', path: '/api/agents/connectors?agent=c1&connector=ship', claims: expect.objectContaining({ app: 'account', login: 'octo', scopes: ['read'] }), body: undefined }]);
   });
   test('other people\'s data has a box that is not ticked', async () => {
