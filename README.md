@@ -29,3 +29,8 @@ Secrets and variables:
 - `CONNECTORS_ORIGIN` (optional var, default `https://connectors.flisk.si`).
 
 Deploy by hand: `bun run deploy`. Tests: `bun test`.
+
+## Teams
+
+`/teams` shows a person's teams and invitations, and lets an admin invite, change roles and remove ([connectors ADR 0176](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0176-a-team-can-own-things.md)). Login keeps the teams; this Worker asks it with a signed call and keeps nothing. There is no API, SDK part or MCP server here, on purpose: who is in a team decides who sees what, so only a press in a browser changes it, and the list of people is shown only to the person signed in. A service that needs to know a person's teams asks Login.
+

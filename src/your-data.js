@@ -15,7 +15,7 @@ export const KEEPERS = [
   ['Inference', 'your keys and how much you used'],
   ['Jobs', 'your agents and jobs'],
   ['Learn', 'your exam results and the questions you saw'],
-  ['Login', 'your Flisk user: your GitHub name and number, and the day you last signed in'],
+  ['Login', 'your Flisk user: your GitHub name and number, the day you last signed in, and your teams'],
   ['Platform', 'your projects'],
   ['Search', 'your keys, how many calls you made each day, and the sites you added'],
   ['Ship', 'your projects, their addresses, and your keys'],
@@ -41,7 +41,7 @@ const LOSES = { Platform: 'your projects there. Your websites stay as they are.'
   Host: 'the computers it started are stopped, and your host keys and your keys at hosting companies are deleted.',
   Inference: 'your Flisk keys stop working, and the key of your own AI provider is deleted.',
   Search: 'your search keys stop working, and your sites and their pages leave its index. A site that somebody else added too stays.',
-  Login: 'your Flisk user. If you sign in again, you get a new one.' };
+  Login: 'your Flisk user, your place in teams and the invitations you sent. A team with only you in it is deleted too. If you are the only admin of a team with other people, first <a href="/teams">make one of them an admin</a>. If you sign in again, you get a new user.' };
 // Before a deletion: what goes, a copy first, and the person's own GitHub name typed by hand. wrong: the name did not match.
 export const deletePage = (head, esc, login, wrong = false) => `${head('Delete your data · Flisk Account')}<h1>Delete your data</h1><p>This deletes what ${names(READY)} keep about you, now. <b>There is no undo.</b></p>
 <ul>${READY.map((n) => `<li><b>${n}</b>: ${LOSES[n]}</li>`).join('')}</ul><p>Take a copy first:</p><form method="post" action="/your-data/download"><button>Download</button></form>
@@ -53,7 +53,7 @@ const SAYS = { completed: 'deleted', in_progress: 'not finished. Something is st
 export const deletedPage = (head, esc, results, login) => {
   const open = results.filter((r) => r.status !== 'completed');
   const stays = results.flatMap((r) => r.stays.map((s) => ({ ...s, name: r.service.name })));
-  return `${head('Delete your data · Flisk Account')}<h1>${open.length ? 'Not everything is deleted yet' : `Deleted from ${names(READY)}`}</h1><ul>${results.map((r) => `<li><b>${r.service.name}</b>: ${SAYS[r.status]}</li>`).join('')}</ul>
+  return `${head('Delete your data · Flisk Account')}<h1>${open.length ? 'Not everything is deleted yet' : `Deleted from ${names(READY)}`}</h1><ul>${results.map((r) => `<li><b>${r.service.name}</b>: ${r.status === 'in_progress' && r.stays.length ? 'not finished. The reason is under “What stays”.' : SAYS[r.status]}</li>`).join('')}</ul>
 ${open.length ? `<form method="post" action="/your-data/delete"><input type="hidden" name="name" value="${esc(login)}"><button>Try again</button></form>` : ''}
 ${stays.length ? `<h2>What stays</h2><ul>${stays.map((s) => `<li><b>${esc(s.what)}</b> (${s.name}${s.until ? `, until ${esc(s.until)}` : ''}). ${esc(s.why)}</li>`).join('')}</ul>` : ''}
 <h2>Not part of this</h2><p>${names(BY_HAND)}. <a href="/your-data">Ask us to delete those</a>.</p><p><a href="/">Back to your account</a></p>`;

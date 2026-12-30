@@ -7,6 +7,7 @@ import { listSites, sitesSection } from './sites.js';
 import { withSecurityHeaders } from './security-headers.js';
 import { BY_HAND, deletedPage, deletePage, partPage, yourDataPage } from './your-data.js';
 import { askCopy, askDelete, canAsk, copyFile } from './person-data.js';
+import { changeTeam, readTeams, said, teamsPage } from './teams.js';
 import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listConnections, listWaiting, mintAppToken, refuseWaiting, revokeAllConnections } from './connectors.js';
 
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(type.startsWith('text/html') ? body + END : body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
@@ -24,6 +25,7 @@ const LANDING = `${WIDE('Flisk Account')}<div class="wrap"><div class="big">
 <li><h3>Agents</h3><span class="dim">Which AI agents may act for you, and what each one did. Disconnect any of them.</span></li>
 <li><h3>Waiting changes</h3><span class="dim">What an agent wants to change. Nothing runs until you approve it.</span></li>
 <li><h3>Connections</h3><span class="dim">The accounts you connected to Flisk, such as GitHub.</span></li>
+<li><h3>Teams</h3><span class="dim">Who else sees your team's things on Flisk.</span></li>
 <li><h3><a href="/your-data">Your data</a></h3><span class="dim">Get a copy or delete it.</span></li>
 </ul></div></div>
 <div class="plain"><div class="wrap"><div><h2>Use it on your own site</h2><p class="dim">People sign in to your site with their Flisk Account. You write no OAuth app and hold no secret.</p><p><a class="btn" href="/docs">Read how</a></p></div>
@@ -124,7 +126,7 @@ export function sideMenu(login, { agents, waiting, connected, isWaitingPage = fa
       { label: 'Connections', picture: 'connectors', href: '/#connections', ...count(connected, `${connected} connected`) },
       { label: 'Waiting changes', picture: 'checks', href: '/waiting', ...(waiting ? { signal: `${waiting} waiting`, tone: 'warn' } : {}) },
     ],
-    foot: [{ label: 'Your data', picture: 'download', href: '/your-data' }, { label: 'Docs', picture: 'doc', href: '/docs' }],
+    foot: [{ label: 'Teams', picture: 'login', href: '/teams' }, { label: 'Your data', picture: 'download', href: '/your-data' }, { label: 'Docs', picture: 'doc', href: '/docs' }],
     // On the page of the changes themselves the alert would lead nowhere.
     ...(waiting && !isWaitingPage ? { alert: { title: waiting === 1 ? '1 change waits for your yes' : `${waiting} changes wait for your yes`, about: 'Nothing runs until you approve it.', action: 'See it', href: '/waiting' } } : {}),
     account: { name: login, switchTo: '/auth/start?switch=1' },
@@ -137,7 +139,7 @@ function page(s, sites, extra = '', counts = {}) {
   return `${WIDE('Your Flisk Account')}${sideMenu(s.login, counts)}<div class="wrap"><div class="stay"><h1>Your Flisk Account</h1>
 <div class="who"><img src="https://github.com/${esc(s.login)}.png?size=112" width="56" height="56" alt=""><div><b>${esc(s.login)}</b><span class="dim">GitHub id ${esc(s.id)}</span></div></div>
 <div class="acts"><a class="btn" href="/auth/start?switch=1">Switch account</a><form method="post" action="/auth/signout"><button>Sign out</button></form></div></div>
-<div>${extra}${part(sitesSection(sites, esc))}${part('<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p>')}</div></div>`;
+<div>${extra}${part('<h2>Teams</h2><p>Let other people see the same things on Flisk. <a href="/teams">Your teams and invitations</a></p>')}${part(sitesSection(sites, esc))}${part('<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p>')}</div></div>`;
 }
 
 // A tab opened as one account must not act for another that was switched to later (flisk-sh/connectors ADR 0133, rule 3). Every
@@ -270,6 +272,26 @@ async function route(req, env, deps) {
   }
   if (url.pathname === '/button.js') return ok(BUTTON_JS, 200, 'text/javascript; charset=utf-8', 'public, max-age=3600');
   if (url.pathname === '/docs') return ok(`${HEAD('Sign in with Flisk: docs', 'Use Flisk Account as single sign-on on your own site: register an origin, add the button, check one signed token.')}${DOCS_BODY}`, 200, 'text/html; charset=utf-8', 'public, max-age=300');
+  if (url.pathname === '/teams') {
+    if (req.method !== 'GET' && req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
+    const s = await auth.read(req, env, now);
+    if (!s) return new Response(null, { status: req.method === 'GET' ? 302 : 303, headers: { location: '/auth/start?next=/teams', 'cache-control': 'no-store' } });
+    // The calls to login are signed with the key that flisk-sh/secrets gives this Worker.
+    if (!canAsk(env)) return ok(`${HEAD('Teams · Flisk Account')}<h1>Teams</h1><p>Teams are not set up here.</p>`, 503);
+    let status = 200;
+    let notice = '';
+    if (req.method === 'POST') {
+      const form = await req.formData().catch(() => new FormData());
+      const done = await changeTeam(env, s, form, fetchImpl, now);
+      // After a change the page is asked for again, so a reload does not send the press twice.
+      if (done.ok) return new Response(null, { status: 303, headers: { location: `/teams?did=${encodeURIComponent(String(form.get('do')))}`, 'cache-control': 'no-store' } });
+      status = 409;
+      notice = `<p class="said" role="alert">${esc(done.error)}</p>`;
+    } else if (said(url.searchParams.get('did'))) notice = `<p class="said" role="status">${esc(said(url.searchParams.get('did')))}</p>`;
+    const data = await readTeams(env, s, fetchImpl, now);
+    if (!data) return ok(`${HEAD('Teams · Flisk Account')}<h1>Teams</h1>${notice}<p>Flisk Login did not answer. <a href="/teams">Try again</a>.</p>`, 503);
+    return ok(`${HEAD('Teams · Flisk Account')}${sideMenu(s.login)}${teamsPage(esc, data, s, notice)}`, status);
+  }
   // Never cached: the page is different for a signed-in person.
   if (url.pathname === '/your-data') {
     const s = canAsk(env) ? await auth.read(req, env, now) : null;
