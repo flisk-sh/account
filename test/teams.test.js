@@ -29,54 +29,53 @@ function login({ role = 'admin', invites = [], refuse, down = false } = {}) {
   };
   return { changes, fetch };
 }
-async function open(l, { method = 'GET', body, path = '/teams', signedIn = true, origin = ORIGIN, e: over = e } = {}) {
-  const headers = { origin, ...(signedIn && { cookie: await sessionCookie('ana', NOW) }), ...(body && { 'content-type': 'application/x-www-form-urlencoded' }) };
-  const res = await quiet(() => handle(new Request(ORIGIN + path, { method, headers, body: body && new URLSearchParams(body).toString() }), over, { fetch: l.fetch, now: NOW }));
-  return { status: res.status, to: res.headers.get('location'), html: await res.text() };
+async function open(l, { method = 'GET', body, path = '/api/teams', signedIn = true, origin = ORIGIN, as = '4242', e: over = e } = {}) {
+  const headers = { origin, 'x-flisk-account': as, ...(signedIn && { cookie: await sessionCookie('ana', NOW) }), ...(body && { 'content-type': 'application/json' }) };
+  const res = await quiet(() => handle(new Request(ORIGIN + path, { method, headers, body: body && JSON.stringify(body) }), over, { fetch: l.fetch, now: NOW }));
+  const text = await res.text();
+  return { status: res.status, to: res.headers.get('location'), text, json: res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : null };
 }
-const post = (l, body, over) => open(l, { method: 'POST', path: '/teams?as=4242', body: { team: TEAM, ...body }, ...over });
+const post = (l, body, over) => open(l, { method: 'POST', body: { team: TEAM, ...body }, ...over });
 
-test('an admin sees the people, the invitations and the forms, with names escaped', async () => {
-  const { status, html } = await open(login());
+test('the page is the app, and a visitor signs in first', async () => {
+  const page = await open(login(), { path: '/teams' });
+  expect(page.status).toBe(200);
+  expect(page.text).toContain('src="/app/teams.js"');
+  expect((await open(login(), { path: '/teams', signedIn: false })).to).toBe('/auth/start?next=/teams');
+  expect((await open(login(), { path: '/api/me' })).json).toEqual({ id: 4242, login: 'ana' });
+  expect((await open(login(), { path: '/api/me', signedIn: false })).json).toEqual({ id: null, login: null });
+});
+
+test('the app gets the teams and the invitations', async () => {
+  const invites = [{ id: TEAM, name: 'Flisk', role: 'member', expires: '2027-01-13T00:00:00.000Z' }];
+  const { status, json } = await open(login({ invites }));
   expect(status).toBe(200);
-  expect(html).toContain('&lt;ben&gt;');
-  expect(html).not.toContain('<ben>');
-  for (const s of ['Invite somebody', 'End invitation', 'Remove', 'action="/teams?as=4242"']) expect(html).toContain(s);
+  expect(json.teams[0].members.map((m) => m.name)).toEqual(['ana', '<ben>']);
+  expect(json.invites).toEqual(invites);
+  expect((await open(login(), { signedIn: false })).status).toBe(401);
 });
 
-test('a member can only leave', async () => {
-  const { html } = await open(login({ role: 'member' }));
-  expect(html).toContain('>Leave</button>');
-  for (const s of ['Invite somebody', '>Remove</button>', '>Change</button>']) expect(html).not.toContain(s);
-});
-
-test('an invitation can be accepted or declined', async () => {
-  const { html } = await open(login({ role: null, invites: [{ id: TEAM, name: 'Flisk', role: 'member', expires: '2027-01-13T00:00:00.000Z' }] }));
-  expect(html).toContain('You are invited to Flisk');
-  expect(html).toContain('>Accept</button>');
-  expect(html).toContain('>Decline</button>');
-});
-
-test('a press sends the one change to login and comes back to the page', async () => {
+test('a press sends the one change to login', async () => {
   const l = login();
-  expect(await post(l, { do: 'invite', name: ' ben ', role: 'admin' })).toMatchObject({ status: 303, to: '/teams?did=invite' });
-  await post(l, { do: 'role', id: '8', role: 'owner' });
+  expect((await post(l, { do: 'invite', name: ' ben ', role: 'admin' })).json).toEqual({ done: true });
+  await post(l, { do: 'role', id: 8, role: 'owner' });
   await post(l, { do: 'leave' });
   expect(l.changes).toEqual([{ do: 'invite', name: 'ben', role: 'admin' }, { do: 'role', role: 'member', github_id: 8 }, { do: 'leave' }]);
-  expect((await open(l, { path: '/teams?did=invite' })).html).toContain('Invited.');
 });
 
-test('what login refuses is said on the page', async () => {
-  const { status, html } = await post(login({ refuse: 'A team always has an admin.' }), { do: 'leave' });
+test('what login refuses is said', async () => {
+  const { status, json } = await post(login({ refuse: 'A team always has an admin.' }), { do: 'leave' });
   expect(status).toBe(409);
-  expect(html).toContain('A team always has an admin.');
+  expect(json.error).toBe('A team always has an admin.');
 });
 
-test('a press from another page, or without a sign-in, changes nothing', async () => {
+test('a press from another page, without a sign-in, or from a tab of another account changes nothing', async () => {
   const l = login();
   expect((await post(l, { do: 'leave' }, { origin: 'https://evil.example' })).status).toBe(403);
-  expect((await post(l, { do: 'leave' }, { signedIn: false })).to).toBe('/auth/start?next=/teams');
-  expect((await post(l, { do: 'leave' }, { path: '/teams?as=1' })).status).toBe(409);
+  expect((await post(l, { do: 'leave' }, { signedIn: false })).status).toBe(401);
+  expect((await post(l, { do: 'leave' }, { as: '1' })).json.needs).toBe('reload');
+  // An old tab of another account is not shown this account's teams either.
+  expect((await open(l, { as: '1' })).json.needs).toBe('reload');
   expect(l.changes).toEqual([]);
 });
 
@@ -84,5 +83,5 @@ test('without an answer from login, or without a key, the page says so', async (
   expect((await open(login({ down: true }))).status).toBe(503);
   const none = { ...env };
   delete none.FS1_KEY_202612221500;
-  expect((await open(login(), { e: none })).html).toContain('not set up');
+  expect((await open(login(), { path: '/teams', e: none })).text).toContain('not set up');
 });
