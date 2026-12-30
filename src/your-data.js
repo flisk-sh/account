@@ -19,6 +19,7 @@ export const KEEPERS = [
   ['Platform', 'your projects'],
   ['Search', 'your keys, how many calls you made each day, and the sites you added'],
   ['Ship', 'your projects, their addresses, and your keys'],
+  ['Usage', 'how much you used of each product and model on each day, and what it is worth'],
   ['Voto', 'your account and your listings'],
 ];
 const issue = (title, body) => `https://github.com/flisk-sh/account/issues/new?${new URLSearchParams({ title, body })}`;
@@ -41,6 +42,7 @@ const LOSES = { Platform: 'your projects there. Your websites stay as they are.'
   Host: 'the computers it started are stopped, and your host keys and your keys at hosting companies are deleted.',
   Inference: 'your Flisk keys stop working, and the key of your own AI provider is deleted.',
   Search: 'your search keys stop working, and your sites and their pages leave its index. A site that somebody else added too stays.',
+  Usage: 'the numbers of what you used are gone. What you use after this is counted again.',
   Login: 'your Flisk user, your place in teams and the invitations you sent. A team with only you in it is deleted too. If you are the only admin of a team with other people, first <a href="/teams">make one of them an admin</a>. If you sign in again, you get a new user.' };
 // Before a deletion: what goes, a copy first, and the person's own GitHub name typed by hand. wrong: the name did not match.
 export const deletePage = (head, esc, login, wrong = false) => `${head('Delete your data · Flisk Account')}<h1>Delete your data</h1><p>This deletes what ${names(READY)} keep about you, now. <b>There is no undo.</b></p>
