@@ -5,6 +5,10 @@ name = "flisk-account"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# The Team page app (web/) is built into public/app/ first.
+[build]
+command = "bun run build"
+
 # Static files are answered by Cloudflare itself and do not count as Worker requests.
 [assets]
 directory = "./public"

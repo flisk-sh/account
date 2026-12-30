@@ -7,7 +7,8 @@ import { listSites, sitesSection } from './sites.js';
 import { withSecurityHeaders } from './security-headers.js';
 import { BY_HAND, deletedPage, deletePage, partPage, yourDataPage } from './your-data.js';
 import { askCopy, askDelete, canAsk, copyFile } from './person-data.js';
-import { changeTeam, readTeams, said, teamsPage } from './teams.js';
+import { changeTeam, readTeams } from './teams.js';
+import { TEAMS_PAGE } from './teams-shell.js';
 import { approveWaiting, connectorsOrigin, disconnectAgents, listAgents, listConnections, listWaiting, mintAppToken, refuseWaiting, revokeAllConnections } from './connectors.js';
 
 const ok = (body, status = 200, type = 'text/html; charset=utf-8', cache = 'no-store') => new Response(type.startsWith('text/html') ? body + END : body, { status, headers: { 'content-type': type, 'cache-control': cache, 'x-robots-tag': 'noindex' } });
@@ -148,10 +149,11 @@ function page(s, sites, extra = '', counts = {}) {
 const FORMS = /((?:<form method="post" |<button form)action="\/[^"?]*)"/g;
 // /signin and /signout are the old addresses.
 const isSignOut = (path) => path === '/auth/signout' || path === '/signout';
+const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 export async function handle(req, env, deps = {}) {
   const url = new URL(req.url);
   const s = await auth.read(req, env, deps.now ?? Date.now());
-  if (s && req.method === 'POST' && !isSignOut(url.pathname) && auth.fromOurPages(req, env) && url.searchParams.get('as') !== String(s.id)) {
+  if (s && req.method === 'POST' && !isSignOut(url.pathname) && url.pathname !== '/api/teams' && auth.fromOurPages(req, env) && url.searchParams.get('as') !== String(s.id)) {
     return ok(`${HEAD('Flisk Account')}<h1>You switched account</h1><p>This browser is now signed in as <b>${esc(s.login)}</b>, and the page you used was opened before that. Nothing was changed.</p><p><a href="/">Go on as ${esc(s.login)}</a></p>`, 409);
   }
   const res = await route(req, env, deps);
@@ -272,25 +274,33 @@ async function route(req, env, deps) {
   }
   if (url.pathname === '/button.js') return ok(BUTTON_JS, 200, 'text/javascript; charset=utf-8', 'public, max-age=3600');
   if (url.pathname === '/docs') return ok(`${HEAD('Sign in with Flisk: docs', 'Use Flisk Account as single sign-on on your own site: register an origin, add the button, check one signed token.')}${DOCS_BODY}`, 200, 'text/html; charset=utf-8', 'public, max-age=300');
+  // The Team page is an app (web/): the Worker serves the page around it, and answers its two calls.
   if (url.pathname === '/teams') {
-    if (req.method !== 'GET' && req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
+    if (req.method !== 'GET' && req.method !== 'HEAD') return ok('Method Not Allowed', 405, 'text/plain');
     const s = await auth.read(req, env, now);
-    if (!s) return new Response(null, { status: req.method === 'GET' ? 302 : 303, headers: { location: '/auth/start?next=/teams', 'cache-control': 'no-store' } });
+    if (!s) return new Response(null, { status: 302, headers: { location: '/auth/start?next=/teams', 'cache-control': 'no-store' } });
     // The calls to login are signed with the key that flisk-sh/secrets gives this Worker.
     if (!canAsk(env)) return ok(`${HEAD('Teams · Flisk Account')}<h1>Teams</h1><p>Teams are not set up here.</p>`, 503);
-    let status = 200;
-    let notice = '';
+    return ok(TEAMS_PAGE);
+  }
+  if (url.pathname === '/api/me') {
+    const s = await auth.read(req, env, now);
+    return json({ id: s?.id ?? null, login: s?.login ?? null });
+  }
+  if (url.pathname === '/api/teams') {
+    if (req.method !== 'GET' && req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
+    const s = await auth.read(req, env, now);
+    if (!s) return json({ error: 'Sign in first.' }, 401);
+    if (!canAsk(env)) return json({ error: 'Teams are not set up here.' }, 503);
+    // The page says which account it was opened with, so an old tab cannot show or change the teams of another one. A press always says it.
+    const openedAs = req.headers.get('x-flisk-account');
+    if (openedAs !== String(s.id) && (openedAs !== null || req.method === 'POST')) return json({ error: `This browser is now signed in as ${s.login}. Nothing was changed.`, needs: 'reload' }, 409);
     if (req.method === 'POST') {
-      const form = await req.formData().catch(() => new FormData());
-      const done = await changeTeam(env, s, form, fetchImpl, now);
-      // After a change the page is asked for again, so a reload does not send the press twice.
-      if (done.ok) return new Response(null, { status: 303, headers: { location: `/teams?did=${encodeURIComponent(String(form.get('do')))}`, 'cache-control': 'no-store' } });
-      status = 409;
-      notice = `<p class="said" role="alert">${esc(done.error)}</p>`;
-    } else if (said(url.searchParams.get('did'))) notice = `<p class="said" role="status">${esc(said(url.searchParams.get('did')))}</p>`;
+      const done = await changeTeam(env, s, await req.json().catch(() => null), fetchImpl, now);
+      return done.ok ? json({ done: true }) : json({ error: done.error }, 409);
+    }
     const data = await readTeams(env, s, fetchImpl, now);
-    if (!data) return ok(`${HEAD('Teams · Flisk Account')}<h1>Teams</h1>${notice}<p>Flisk Login did not answer. <a href="/teams">Try again</a>.</p>`, 503);
-    return ok(`${HEAD('Teams · Flisk Account')}${sideMenu(s.login)}${teamsPage(esc, data, s, notice)}`, status);
+    return data ? json(data) : json({ error: 'Flisk Login did not answer.' }, 503);
   }
   // Never cached: the page is different for a signed-in person.
   if (url.pathname === '/your-data') {
