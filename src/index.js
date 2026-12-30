@@ -18,7 +18,7 @@ const agentPages = agentConnectorPages({ HEAD, esc, ok, auth });
 const LANDING = `${WIDE('Flisk Account')}<div class="wrap"><div class="big">
 <h1>One account. <span class="px">Every Flisk site.</span></h1>
 <p class="lede">See who you are on Flisk, and what may act for you. For now you sign in with GitHub.</p>
-<p class="acts"><a class="btn main" href="/signin">Sign in with Flisk</a></p>
+<p class="acts"><a class="btn main" href="/auth/start">Sign in with Flisk</a></p>
 </div>
 <div class="card"><div class="who" aria-hidden="true"><span class="face"></span><span><span class="bar"></span><span class="bar"></span></span></div>
 <ul>
@@ -129,16 +129,16 @@ export function sideMenu(login, { agents, waiting, connected, isWaitingPage = fa
     foot: [{ label: 'Teams', picture: 'login', href: '/teams' }, { label: 'Your data', picture: 'download', href: '/your-data' }, { label: 'Docs', picture: 'doc', href: '/docs' }],
     // On the page of the changes themselves the alert would lead nowhere.
     ...(waiting && !isWaitingPage ? { alert: { title: waiting === 1 ? '1 change waits for your yes' : `${waiting} changes wait for your yes`, about: 'Nothing runs until you approve it.', action: 'See it', href: '/waiting' } } : {}),
-    account: { name: login, switchTo: '/signin?switch=1' },
+    account: { name: login, switchTo: '/auth/start?switch=1' },
   };
   // Sign out is a form of the first page: there the menu presses it. A name in it cannot close the script tag.
-  return `<script id="side-menu">window.fliskMenu=${JSON.stringify(menu).replace(/</g, '\\u003c')};addEventListener('DOMContentLoaded',()=>{const f=document.querySelector('form[action^="/signout"]');if(f){fliskMenu.account.signOut=()=>f.submit();dispatchEvent(new Event('flisk:menu'))}})</script>`;
+  return `<script id="side-menu">window.fliskMenu=${JSON.stringify(menu).replace(/</g, '\\u003c')};addEventListener('DOMContentLoaded',()=>{const f=document.querySelector('form[action^="/auth/signout"]');if(f){fliskMenu.account.signOut=()=>f.submit();dispatchEvent(new Event('flisk:menu'))}})</script>`;
 }
 
 function page(s, sites, extra = '', counts = {}) {
   return `${WIDE('Your Flisk Account')}${sideMenu(s.login, counts)}<div class="wrap"><div class="stay"><h1>Your Flisk Account</h1>
 <div class="who"><img src="https://github.com/${esc(s.login)}.png?size=112" width="56" height="56" alt=""><div><b>${esc(s.login)}</b><span class="dim">GitHub id ${esc(s.id)}</span></div></div>
-<div class="acts"><a class="btn" href="/signin?switch=1">Switch account</a><form method="post" action="/signout"><button>Sign out</button></form></div></div>
+<div class="acts"><a class="btn" href="/auth/start?switch=1">Switch account</a><form method="post" action="/auth/signout"><button>Sign out</button></form></div></div>
 <div>${extra}${part('<h2>Teams</h2><p>Let other people see the same things on Flisk. <a href="/teams">Your teams and invitations</a></p>')}${part(sitesSection(sites, esc))}${part('<h2>What Flisk keeps</h2><p>This page keeps your GitHub name and number in a signed cookie on this browser, and nothing on a server. Other Flisk services keep what you make there. <a href="/your-data">See what, get a copy or delete it</a>.</p>')}</div></div>`;
 }
 
@@ -146,10 +146,12 @@ function page(s, sites, extra = '', counts = {}) {
 // form of a signed-in page carries the GitHub id it was drawn for, and a change with another id, or none, is refused.
 // Signing out is let through: it can only end the session.
 const FORMS = /((?:<form method="post" |<button form)action="\/[^"?]*)"/g;
+// /signin and /signout are the old addresses.
+const isSignOut = (path) => path === '/auth/signout' || path === '/signout';
 export async function handle(req, env, deps = {}) {
   const url = new URL(req.url);
   const s = await auth.read(req, env, deps.now ?? Date.now());
-  if (s && req.method === 'POST' && url.pathname !== '/signout' && auth.fromOurPages(req, env) && url.searchParams.get('as') !== String(s.id)) {
+  if (s && req.method === 'POST' && !isSignOut(url.pathname) && auth.fromOurPages(req, env) && url.searchParams.get('as') !== String(s.id)) {
     return ok(`${HEAD('Flisk Account')}<h1>You switched account</h1><p>This browser is now signed in as <b>${esc(s.login)}</b>, and the page you used was opened before that. Nothing was changed.</p><p><a href="/">Go on as ${esc(s.login)}</a></p>`, 409);
   }
   const res = await route(req, env, deps);
@@ -257,14 +259,14 @@ async function route(req, env, deps) {
       return ok(`${HEAD('Flisk Account')}<p>Could not disconnect. <a href="/">Back to your account</a> and try again.</p>`, 502);
     }
   }
-  if (url.pathname === '/signin') return auth.start(req, env);
+  if (url.pathname === '/auth/start' || url.pathname === '/signin') return auth.start(req, env);
   if (url.pathname === '/auth') {
     if (!auth.ready(env)) return ok(`${HEAD('Flisk Account')}<p>This site is not set up yet.</p>`, 503);
     const { user, next } = await auth.done(req, env, now);
-    if (!user) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/signin">Try again</a>.</p>`, 400);
+    if (!user) return ok(`${HEAD('Flisk Account')}<p>Sign-in did not work. <a href="/auth/start">Try again</a>.</p>`, 400);
     return auth.finish(env, user, next, now);
   }
-  if (url.pathname === '/signout') {
+  if (isSignOut(url.pathname)) {
     if (req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
     return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': auth.signOut(env), 'cache-control': 'no-store' } });
   }
@@ -273,7 +275,7 @@ async function route(req, env, deps) {
   if (url.pathname === '/teams') {
     if (req.method !== 'GET' && req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
     const s = await auth.read(req, env, now);
-    if (!s) return new Response(null, { status: req.method === 'GET' ? 302 : 303, headers: { location: '/signin?next=/teams', 'cache-control': 'no-store' } });
+    if (!s) return new Response(null, { status: req.method === 'GET' ? 302 : 303, headers: { location: '/auth/start?next=/teams', 'cache-control': 'no-store' } });
     // The calls to login are signed with the key that flisk-sh/secrets gives this Worker.
     if (!canAsk(env)) return ok(`${HEAD('Teams · Flisk Account')}<h1>Teams</h1><p>Teams are not set up here.</p>`, 503);
     let status = 200;
@@ -311,7 +313,7 @@ async function route(req, env, deps) {
     if (req.method !== 'GET' && req.method !== 'POST') return ok('Method Not Allowed', 405, 'text/plain');
     const s = canAsk(env) ? await auth.read(req, env, now) : null;
     if (!s) return new Response(null, { status: 303, headers: { location: '/your-data', 'cache-control': 'no-store' } });
-    if (!auth.isFresh(s, 3600, now)) return ok(`${HEAD('Delete your data · Flisk Account')}<h1>Sign in again first</h1><p>Deleting cannot be undone, so we ask you to sign in again when your last sign-in is more than an hour old. Nothing was deleted.</p><p><a href="/signin?again=1&amp;as=${esc(s.login)}&amp;next=/your-data/delete"><button>Sign in with Flisk</button></a></p><p><a href="/your-data">Cancel</a></p>`, req.method === 'GET' ? 200 : 403);
+    if (!auth.isFresh(s, 3600, now)) return ok(`${HEAD('Delete your data · Flisk Account')}<h1>Sign in again first</h1><p>Deleting cannot be undone, so we ask you to sign in again when your last sign-in is more than an hour old. Nothing was deleted.</p><p><a href="/auth/start?again=1&amp;as=${esc(s.login)}&amp;next=/your-data/delete"><button>Sign in with Flisk</button></a></p><p><a href="/your-data">Cancel</a></p>`, req.method === 'GET' ? 200 : 403);
     if (req.method === 'GET') return ok(deletePage(HEAD, esc, s.login));
     const typed = String((await req.formData().catch(() => new FormData())).get('name') || '').trim().replace(/^@/, '');
     if (typed.toLowerCase() !== s.login.toLowerCase()) return ok(deletePage(HEAD, esc, s.login, true), 400);

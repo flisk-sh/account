@@ -75,7 +75,7 @@ test('what login refuses is said on the page', async () => {
 test('a press from another page, or without a sign-in, changes nothing', async () => {
   const l = login();
   expect((await post(l, { do: 'leave' }, { origin: 'https://evil.example' })).status).toBe(403);
-  expect((await post(l, { do: 'leave' }, { signedIn: false })).to).toBe('/signin?next=/teams');
+  expect((await post(l, { do: 'leave' }, { signedIn: false })).to).toBe('/auth/start?next=/teams');
   expect((await post(l, { do: 'leave' }, { path: '/teams?as=1' })).status).toBe(409);
   expect(l.changes).toEqual([]);
 });

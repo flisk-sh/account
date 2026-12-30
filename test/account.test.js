@@ -24,8 +24,8 @@ describe('Flisk Account', () => {
   test('a visitor sees a sign-in button that goes through login.flisk.si', async () => {
     const html = await (await get('/')).text();
     expect(html).toContain('Sign in with Flisk');
-    expect(html).toContain('href="/signin"');
-    const to = (await get('/signin')).headers.get('location');
+    expect(html).toContain('href="/auth/start"');
+    const to = (await get('/auth/start')).headers.get('location');
     expect(to).toContain(`https://login.flisk.si/start?return=${encodeURIComponent('https://account.flisk.si/auth')}`);
   });
   test('a good token starts a session and the page shows the name', async () => {
@@ -53,14 +53,14 @@ describe('Flisk Account', () => {
     expect(await r.text()).not.toContain('Your Flisk Account</h1>');
   });
   test('sign out clears the cookie and only works by POST', async () => {
-    expect((await get('/signout')).status).toBe(405);
-    const r = await get('/signout', { method: 'POST', headers: { origin: 'https://account.flisk.si' } });
+    expect((await get('/auth/signout')).status).toBe(405);
+    const r = await get('/auth/signout', { method: 'POST', headers: { origin: 'https://account.flisk.si' } });
     expect(r.status).toBe(302);
     expect(r.headers.get('set-cookie')).toContain('Max-Age=0');
   });
   test('a change that another site asks for is refused', async () => {
     const cookie = await signedIn();
-    for (const path of ['/signout', '/disconnect', '/disconnect/confirm', '/waiting/approve', '/agents/disconnect', '/connect/github']) {
+    for (const path of ['/auth/signout', '/disconnect', '/disconnect/confirm', '/waiting/approve', '/agents/disconnect', '/connect/github']) {
       for (const origin of ['https://other.flisk.si', 'null']) expect((await get(path, { method: 'POST', headers: { cookie, origin } })).status).toBe(403);
       expect((await get(path, { method: 'POST', headers: { cookie } })).status).toBe(403);
     }

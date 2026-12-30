@@ -48,7 +48,7 @@ test('a sign-in older than an hour must be renewed first, and comes back here', 
   for (const method of ['GET', 'POST']) {
     const { html, status } = await open({ s, method, age: 61 * MINUTE });
     expect(status).toBe(method === 'GET' ? 200 : 403);
-    expect(html).toMatch(/href="\/signin\?again=1&amp;as=\w+&amp;next=\/your-data\/delete"/); // at GitHub, as this person, not from login's list
+    expect(html).toMatch(/href="\/auth\/start\?again=1&amp;as=\w+&amp;next=\/your-data\/delete"/); // at GitHub, as this person, not from login's list
     expect(html).not.toContain('<form');
   }
   expect((await open({ s, age: 59 * MINUTE })).status).toBe(200);
