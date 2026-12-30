@@ -26,7 +26,7 @@ By hand, until the page of [connectors ADR 0136](https://github.com/flisk-sh/con
 | founder | its own user row | `users`, `businesses`, and the tables of each business. It has an export for each business |
 | jobs | GitHub id (`gh_<id>`) | `agents`, `jobs`, `events` |
 | learn | GitHub id | exam results and the questions seen. It has its own delete |
-| login | GitHub id (`identities.subject`, with `provider = 'github'`) | `identities`, `users`. Always delete here **last**: after it, nobody knows whose the other rows are |
+| login | GitHub id (`identities.subject`, with `provider = 'github'`) | `identities`, `users`, `team_members`, `team_invites`, `team_changes` (a team with only this person goes too). Always delete here **last**: after it, nobody knows whose the other rows are |
 | voto | its own account row | `account`, `listing`, and the tables of each listing |
 
 `account` keeps nothing about a person on a server. Read the schema of each service again before you start: this table is from 2026-12-23.
